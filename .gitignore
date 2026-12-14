@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+
+# Local data & env
+.env
+.env.local
+.env*.local
+.data/
+
+# Testing & logs
+coverage/
+*.log
+.DS_Store

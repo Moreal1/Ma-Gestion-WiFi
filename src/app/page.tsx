@@ -1,0 +1,565 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+import {
+  Wallet,
+  TrendingUp,
+  AlertCircle,
+  Users,
+  UserCheck,
+  UserX,
+  Clock,
+  ArrowRight,
+  FileSpreadsheet,
+} from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { formatDateFr, formatMonthFull, formatXof } from "@/lib/dates";
+import { PAYMENT_METHOD_LABELS } from "@/lib/reports/exports";
+import { PaymentMethod } from "@/types/domain";
+
+interface DashboardResponse {
+  todayISO: string;
+  selectedMonth: string;
+  selectedYear: string;
+  hasImportedData: boolean;
+  availableMonths: string[];
+  availableYears: string[];
+  finances: {
+    revenueSelectedMonth: number;
+    expectedSelectedMonth: number;
+    remainingSelectedMonth: number;
+    recoveryRateSelectedMonth: number;
+    totalCollectedAllTime: number;
+    totalRemainingAllTime: number;
+  };
+  subscriptions: {
+    total: number;
+    active: number;
+    suspended: number;
+    cancelled: number;
+    newInPeriod: number;
+  };
+  daily: {
+    dueToday: Array<{
+      invoice: { id: string; billing_month: string; due_date: string; balance_xof: number };
+      subscriber: { id: string; full_name: string } | null;
+    }>;
+    overdueCount: number;
+    overdueInvoices: Array<{
+      invoice: { id: string; billing_month: string; due_date: string; balance_xof: number };
+      subscriber: { id: string; full_name: string } | null;
+    }>;
+    upcomingDue: Array<{
+      invoice: { id: string; billing_month: string; due_date: string; balance_xof: number };
+      subscriber: { id: string; full_name: string } | null;
+    }>;
+    recentPayments: Array<{
+      payment: {
+        id: string;
+        receipt_number: string;
+        amount_xof: number;
+        payment_method: PaymentMethod;
+        payment_date: string | null;
+        created_at: string;
+      };
+      subscriber: { id: string; full_name: string } | null;
+    }>;
+    clientsToFollowUp: Array<{
+      subscriber: { id: string; full_name: string; phone: string };
+      overdue_count: number;
+      overdue_amount_xof: number;
+      oldest_due_date: string;
+    }>;
+  };
+  charts: {
+    revenueSeries: Array<{
+      month: string;
+      label: string;
+      attendu: number;
+      encaisse: number;
+      restant: number;
+      abonnesActifs: number;
+    }>;
+    planDistribution: Array<{
+      name: string;
+      count: number;
+      monthlyRevenue: number;
+    }>;
+  };
+}
+
+const PIE_COLORS = ["#1f4e78", "#2563eb", "#0ea5e9", "#10b981", "#f59e0b"];
+
+export default function DashboardPage() {
+  const [month, setMonth] = useState<string>("");
+  const [year, setYear] = useState<string>("all");
+  const [data, setData] = useState<DashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (month) params.set("month", month);
+    if (year) params.set("year", year);
+    try {
+      const res = await fetch(`/api/dashboard?${params.toString()}`);
+      if (res.ok) {
+        const json = (await res.json()) as DashboardResponse;
+        setData(json);
+        if (!month) setMonth(json.selectedMonth);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [month, year]);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  return (
+    <AppShell
+      title="Tableau de bord"
+      subtitle="Suivi financier, abonnements et échéances — Ma Gestion WiFi"
+      onDataMutated={loadDashboard}
+    >
+      <div className="space-y-6">
+        {/* Bandeau d'importation Excel si la base est vide */}
+        {data && !data.hasImportedData && (
+          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <FileSpreadsheet className="w-6 h-6 text-brand-800 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="font-semibold text-brand-900">
+                  Importation initiale Excel requise
+                </h2>
+                <p className="text-sm text-brand-800/90 mt-0.5">
+                  Votre classeur officiel <strong>Suivi_Abonnements_WiFi_Officiel.xlsx</strong> (15
+                  abonnés, Sept-25 à Déc-26) est prêt pour contrôle et rapprochement avant validation
+                  définitive.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/parametres?tab=import"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-800 text-white text-sm font-semibold hover:bg-brand-700"
+            >
+              Ouvrir l&apos;écran de contrôle Excel
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        )}
+
+        {/* Filtres mensuels et annuels */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+          <div className="text-sm text-slate-600">
+            Date du jour (Dakar) :{" "}
+            <strong className="text-slate-900">{data ? formatDateFr(data.todayISO) : "—"}</strong>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium text-slate-500">Année :</label>
+              <select
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
+              >
+                <option value="all">Toutes les années</option>
+                {(data?.availableYears ?? []).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium text-slate-500">Période :</label>
+              <select
+                value={month || "all"}
+                onChange={(e) => setMonth(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
+              >
+                <option value="all">Toute l&apos;année sélectionnée</option>
+                {(data?.availableMonths ?? []).map((m) => (
+                  <option key={m} value={m}>
+                    {formatMonthFull(m)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {loading && !data ? (
+          <div className="py-12 text-center text-sm text-slate-500">
+            Chargement des indicateurs depuis la base de données...
+          </div>
+        ) : (
+          data && (
+            <>
+              {/* FINANCES */}
+              <section>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  Finances
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <KpiCard
+                    label="Recettes de la période"
+                    value={formatXof(data.finances.revenueSelectedMonth)}
+                    sub={`Taux : ${data.finances.recoveryRateSelectedMonth}%`}
+                    icon={<Wallet className="w-5 h-5 text-emerald-600" />}
+                    accent="emerald"
+                  />
+                  <KpiCard
+                    label="Montants attendus"
+                    value={formatXof(data.finances.expectedSelectedMonth)}
+                    sub={month === "all" ? "Sur la période filtrée" : formatMonthFull(month)}
+                    icon={<TrendingUp className="w-5 h-5 text-brand-700" />}
+                  />
+                  <KpiCard
+                    label="Reste à récupérer (période)"
+                    value={formatXof(data.finances.remainingSelectedMonth)}
+                    sub="Solde non encaissé"
+                    icon={<AlertCircle className="w-5 h-5 text-rose-600" />}
+                    accent={data.finances.remainingSelectedMonth > 0 ? "rose" : "emerald"}
+                  />
+                  <KpiCard
+                    label="Total encaissé (cumul)"
+                    value={formatXof(data.finances.totalCollectedAllTime)}
+                    sub="Toutes périodes"
+                    icon={<Wallet className="w-5 h-5 text-blue-600" />}
+                  />
+                  <KpiCard
+                    label="Total impayés (cumul)"
+                    value={formatXof(data.finances.totalRemainingAllTime)}
+                    sub="Reste global à percevoir"
+                    icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
+                  />
+                </div>
+              </section>
+
+              {/* ABONNEMENTS */}
+              <section>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                  Abonnements
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
+                  <MiniStat label="Total clients" value={data.subscriptions.total} icon={<Users className="w-4 h-4 text-slate-500" />} />
+                  <MiniStat label="Actifs" value={data.subscriptions.active} tone="text-emerald-700" icon={<UserCheck className="w-4 h-4 text-emerald-600" />} />
+                  <MiniStat label="Suspendus" value={data.subscriptions.suspended} tone="text-amber-700" icon={<Clock className="w-4 h-4 text-amber-600" />} />
+                  <MiniStat label="Résiliés" value={data.subscriptions.cancelled} tone="text-rose-700" icon={<UserX className="w-4 h-4 text-rose-600" />} />
+                  <MiniStat label="Nouveaux (période)" value={data.subscriptions.newInPeriod} tone="text-brand-700" icon={<Users className="w-4 h-4 text-brand-600" />} />
+                </div>
+              </section>
+
+              {/* SUIVI QUOTIDIEN */}
+              <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-semibold text-sm text-slate-900">
+                      À payer aujourd&apos;hui & Prochaines (7j)
+                    </h3>
+                    <Link href="/echeances" className="text-xs text-brand-700 hover:underline">
+                      Voir tout
+                    </Link>
+                  </div>
+                  {data.daily.dueToday.length === 0 && data.daily.upcomingDue.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-4">
+                      Aucune échéance imminente dans les 7 prochains jours.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5 max-h-60 overflow-y-auto">
+                      {data.daily.dueToday.map((item) => (
+                        <div
+                          key={item.invoice.id}
+                          className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {item.subscriber?.full_name}
+                            </div>
+                            <div className="text-amber-800">Échéance aujourd&apos;hui</div>
+                          </div>
+                          <div className="font-bold tabular-nums text-amber-900">
+                            {formatXof(item.invoice.balance_xof)}
+                          </div>
+                        </div>
+                      ))}
+                      {data.daily.upcomingDue.map((item) => (
+                        <div
+                          key={item.invoice.id}
+                          className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <div className="font-medium text-slate-900">
+                              {item.subscriber?.full_name}
+                            </div>
+                            <div className="text-slate-500">
+                              Échéance le {formatDateFr(item.invoice.due_date)}
+                            </div>
+                          </div>
+                          <div className="font-semibold tabular-nums text-slate-800">
+                            {formatXof(item.invoice.balance_xof)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-semibold text-sm text-slate-900">
+                      Clients à relancer ({data.daily.clientsToFollowUp.length})
+                    </h3>
+                    <Link href="/impayes" className="text-xs text-rose-600 hover:underline">
+                      Gérer les impayés
+                    </Link>
+                  </div>
+                  {data.daily.clientsToFollowUp.length === 0 ? (
+                    <p className="text-xs text-emerald-700 py-4">
+                      Aucun retard de paiement à relancer.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                      {data.daily.clientsToFollowUp.slice(0, 8).map((c) => (
+                        <Link
+                          key={c.subscriber.id}
+                          href={`/abonnes/${c.subscriber.id}`}
+                          className="p-2.5 rounded-xl bg-rose-50/60 border border-rose-100 hover:border-rose-300 flex items-center justify-between text-xs transition"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
+                              {c.subscriber.full_name}
+                            </div>
+                            <div className="text-rose-700">
+                              {c.overdue_count} mois échu(s) • depuis {formatDateFr(c.oldest_due_date)}
+                            </div>
+                          </div>
+                          <div className="font-bold tabular-nums text-rose-700 shrink-0 ml-2">
+                            {formatXof(c.overdue_amount_xof)}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-semibold text-sm text-slate-900">Derniers paiements</h3>
+                    <Link href="/paiements" className="text-xs text-brand-700 hover:underline">
+                      Historique
+                    </Link>
+                  </div>
+                  {data.daily.recentPayments.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-4">
+                      Aucun paiement manuel enregistré depuis la mise en service.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                      {data.daily.recentPayments.map(({ payment, subscriber }) => (
+                        <div
+                          key={payment.id}
+                          className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate">
+                              {subscriber?.full_name}
+                            </div>
+                            <div className="text-slate-500">
+                              {payment.receipt_number} •{" "}
+                              {PAYMENT_METHOD_LABELS[payment.payment_method]}
+                            </div>
+                          </div>
+                          <div className="font-bold tabular-nums text-emerald-700 shrink-0 ml-2">
+                            {formatXof(payment.amount_xof)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* GRAPHIQUES */}
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 className="font-semibold text-sm text-slate-900 mb-4">
+                    Recettes attendues vs encaissées (FCFA)
+                  </h3>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.charts.revenueSeries}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(val: number) => formatXof(val)} />
+                        <Legend />
+                        <Bar dataKey="attendu" name="Attendu" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="encaisse" name="Encaissé" fill="#1f4e78" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 className="font-semibold text-sm text-slate-900 mb-4">
+                    Évolution des recettes encaissées (FCFA)
+                  </h3>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={data.charts.revenueSeries}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(val: number) => formatXof(val)} />
+                        <Area
+                          type="monotone"
+                          dataKey="encaisse"
+                          name="Encaissé"
+                          stroke="#059669"
+                          fill="#d1fae5"
+                          strokeWidth={2}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 className="font-semibold text-sm text-slate-900 mb-4">
+                    Répartition des abonnés par offre
+                  </h3>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={data.charts.planDistribution}
+                          dataKey="count"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={82}
+                          label
+                        >
+                          {data.charts.planDistribution.map((entry, index) => (
+                            <Cell
+                              key={entry.name}
+                              fill={PIE_COLORS[index % PIE_COLORS.length]}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h3 className="font-semibold text-sm text-slate-900 mb-4">
+                    Évolution du nombre d&apos;abonnés facturés
+                  </h3>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={data.charts.revenueSeries}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Line
+                          type="monotone"
+                          dataKey="abonnesActifs"
+                          name="Abonnés facturés"
+                          stroke="#2563eb"
+                          strokeWidth={2.5}
+                          dot={{ r: 3 }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </section>
+            </>
+          )
+        )}
+      </div>
+    </AppShell>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  sub,
+  icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  icon: React.ReactNode;
+  accent?: "emerald" | "rose";
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-slate-500">{label}</span>
+        {icon}
+      </div>
+      <div
+        className={`text-xl font-bold mt-2 tabular-nums ${
+          accent === "emerald"
+            ? "text-emerald-700"
+            : accent === "rose"
+              ? "text-rose-700"
+              : "text-slate-900"
+        }`}
+      >
+        {value}
+      </div>
+      <div className="text-xs text-slate-400 mt-1">{sub}</div>
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  tone = "text-slate-900",
+  icon,
+}: {
+  label: string;
+  value: number;
+  tone?: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-slate-500">{label}</span>
+        {icon}
+      </div>
+      <div className={`text-2xl font-bold mt-1.5 tabular-nums ${tone}`}>{value}</div>
+    </div>
+  );
+}
