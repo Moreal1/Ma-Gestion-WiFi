@@ -15,7 +15,7 @@ import { ExcelReconciliationReport, SubscriptionPlan } from "@/types/domain";
 import { formatXof } from "@/lib/dates";
 
 export default function ParametresPage() {
-  const [tab, setTab] = useState<"import" | "plans" | "backup">("import");
+  const [tab, setTab] = useState<"plans" | "backup" | "import">("plans");
 
   // Import & rapprochement Excel
   const [alreadyImported, setAlreadyImported] = useState(false);
@@ -147,22 +147,11 @@ export default function ParametresPage() {
 
   return (
     <AppShell
-      title="Paramètres & Rapprochement Excel"
-      subtitle="Contrôle avant importation, tarifs des offres, sauvegardes et sécurité"
+      title="Paramètres"
+      subtitle="Tarifs des offres, sauvegardes de la base de données intégrée et archive Excel"
     >
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setTab("import")}
-            className={`px-4 py-2 rounded-xl text-sm font-medium border ${
-              tab === "import"
-                ? "bg-brand-800 text-white border-brand-800"
-                : "bg-white text-slate-700 border-slate-200"
-            }`}
-          >
-            1. Importation & Rapprochement Excel
-          </button>
           <button
             type="button"
             onClick={() => setTab("plans")}
@@ -172,7 +161,7 @@ export default function ParametresPage() {
                 : "bg-white text-slate-700 border-slate-200"
             }`}
           >
-            2. Tarifs des offres
+            1. Tarifs des offres
           </button>
           <button
             type="button"
@@ -183,7 +172,18 @@ export default function ParametresPage() {
                 : "bg-white text-slate-700 border-slate-200"
             }`}
           >
-            3. Sauvegarde & Restauration
+            2. Sauvegarde & Restauration
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("import")}
+            className={`px-4 py-2 rounded-xl text-sm font-medium border ${
+              tab === "import"
+                ? "bg-brand-800 text-white border-brand-800"
+                : "bg-white text-slate-700 border-slate-200"
+            }`}
+          >
+            3. Archive Excel initiale
           </button>
         </div>
 

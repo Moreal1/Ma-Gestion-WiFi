@@ -33,6 +33,7 @@ let dbFile = "";
 beforeEach(() => {
   dbFile = path.join(tmpDir, `db-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
   process.env.MGWIFI_DB_PATH = dbFile;
+  process.env.MGWIFI_SKIP_AUTO_SEED = "1";
 });
 
 afterAll(() => {
@@ -395,5 +396,13 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     const token = createSessionToken(valid!);
     expect(verifySessionToken(token)?.email).toBe("admin@magestionwifi.sn");
     expect(verifySessionToken(`${token}tampered`)).toBeNull();
+  });
+
+  it("14. Base intégrée autonome : pré-remplit automatiquement les 15 abonnés sans import Excel manuel", async () => {
+    delete process.env.MGWIFI_SKIP_AUTO_SEED;
+    const db = await readDatabase();
+    expect(db.subscribers).toHaveLength(15);
+    expect(db.monthly_invoices).toHaveLength(15 * 16);
+    expect(db.excel_import_batches).toHaveLength(1);
   });
 });

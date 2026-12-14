@@ -1,17 +1,24 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { get as blobGet, put as blobPut } from "@vercel/blob";
 import { DatabaseState, SubscriptionPlan } from "@/types/domain";
 import { getSupabaseAdminClient, isSupabaseAdminConfigured } from "./supabase";
+import { populateInitialSeedData } from "./seed";
 
 const DEFAULT_DB_DIR =
   process.env.VERCEL === "1"
     ? "/tmp/ma-gestion-wifi-data"
     : path.join(process.cwd(), ".data");
 const DEFAULT_DB_FILE = path.join(DEFAULT_DB_DIR, "ma-gestion-wifi.json");
+const BLOB_DB_PATHNAME = "ma-gestion-wifi/database.json";
 
 export function getDbFilePath(): string {
   return process.env.MGWIFI_DB_PATH || DEFAULT_DB_FILE;
+}
+
+function isBlobConfigured(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN && !process.env.MGWIFI_DB_PATH);
 }
 
 export function createInitialDatabaseState(): DatabaseState {
@@ -52,7 +59,7 @@ export function createInitialDatabaseState(): DatabaseState {
     },
   ];
 
-  return {
+  const base: DatabaseState = {
     admin_users: [
       {
         id: "admin-singleton-1",
@@ -71,6 +78,12 @@ export function createInitialDatabaseState(): DatabaseState {
     audit_logs: [],
     excel_import_batches: [],
   };
+
+  // Pré-remplissage automatique (sauf si explicitement désactivé par les tests unitaires)
+  if (process.env.MGWIFI_SKIP_AUTO_SEED !== "1") {
+    return populateInitialSeedData(base);
+  }
+  return base;
 }
 
 function ensureLocalDbExists(): string {
@@ -86,7 +99,38 @@ function ensureLocalDbExists(): string {
   return filePath;
 }
 
+async function readBlobDatabase(): Promise<DatabaseState> {
+  try {
+    const result = await blobGet(BLOB_DB_PATHNAME, {
+      access: "private",
+      useCache: false,
+    });
+    if (result && result.statusCode === 200 && result.stream) {
+      const text = await new Response(result.stream).text();
+      if (text.trim()) {
+        return JSON.parse(text) as DatabaseState;
+      }
+    }
+  } catch {
+    // Premier démarrage : le fichier n'existe pas encore dans le store privé
+  }
+
+  const seeded = createInitialDatabaseState();
+  await writeBlobDatabase(seeded);
+  return seeded;
+}
+
+async function writeBlobDatabase(state: DatabaseState): Promise<void> {
+  await blobPut(BLOB_DB_PATHNAME, JSON.stringify(state), {
+    access: "private",
+    allowOverwrite: true,
+    addRandomSuffix: false,
+    contentType: "application/json",
+  });
+}
+
 export async function readDatabase(): Promise<DatabaseState> {
+  // 1. Supabase PostgreSQL si configuré
   if (isSupabaseAdminConfigured() && !process.env.MGWIFI_DB_PATH) {
     const sb = getSupabaseAdminClient()!;
     const [
@@ -127,15 +171,21 @@ export async function readDatabase(): Promise<DatabaseState> {
     };
   }
 
+  // 2. Base cloud privée intégrée à Vercel (Vercel Blob Private Store)
+  if (isBlobConfigured()) {
+    return readBlobDatabase();
+  }
+
+  // 3. Stockage local persistant (développement & tests)
   const filePath = ensureLocalDbExists();
   const raw = fs.readFileSync(filePath, "utf-8");
   return JSON.parse(raw) as DatabaseState;
 }
 
 export async function writeDatabase(state: DatabaseState): Promise<void> {
+  // 1. Supabase PostgreSQL si configuré
   if (isSupabaseAdminConfigured() && !process.env.MGWIFI_DB_PATH) {
     const sb = getSupabaseAdminClient()!;
-    // Synchronise les tables modifiables vers Supabase (upsert sécurisé, jamais de DELETE sur tables financières)
     if (state.subscription_plans.length > 0) {
       await sb.from("subscription_plans").upsert(state.subscription_plans, { onConflict: "id" });
     }
@@ -167,6 +217,13 @@ export async function writeDatabase(state: DatabaseState): Promise<void> {
     return;
   }
 
+  // 2. Base cloud privée intégrée à Vercel
+  if (isBlobConfigured()) {
+    await writeBlobDatabase(state);
+    return;
+  }
+
+  // 3. Stockage local persistant
   const filePath = ensureLocalDbExists();
   const tmpFile = `${filePath}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), "utf-8");
