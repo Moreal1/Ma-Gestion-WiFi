@@ -170,6 +170,7 @@ export default function DashboardPage() {
   const [year, setYear] = useState<string>("all");
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mobilePayTab, setMobilePayTab] = useState<"all" | "paid" | "due" | "unpaid">("all");
   const [quickPayTarget, setQuickPayTarget] = useState<{
     subId: string;
     invId: string;
@@ -230,42 +231,38 @@ export default function DashboardPage() {
         )}
 
         {/* Filtres mensuels et annuels */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200">
-          <div className="text-sm text-slate-600">
-            Date du jour (Dakar) :{" "}
+        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="text-xs sm:text-sm text-slate-600">
+            Aujourd&apos;hui (Dakar) :{" "}
             <strong className="text-slate-900">{data ? formatDateFr(data.todayISO) : "—"}</strong>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">Année :</label>
-              <select
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-              >
-                <option value="all">Toutes les années</option>
-                {(data?.availableYears ?? []).map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">Période :</label>
-              <select
-                value={month || "all"}
-                onChange={(e) => setMonth(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"
-              >
-                <option value="all">Toute l&apos;année sélectionnée</option>
-                {(data?.availableMonths ?? []).map((m) => (
-                  <option key={m} value={m}>
-                    {formatMonthFull(m)}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-3">
+            <select
+              aria-label="Filtrer par année"
+              value={year}
+              onChange={(e) => setYear(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white"
+            >
+              <option value="all">Toutes années</option>
+              {(data?.availableYears ?? []).map((y) => (
+                <option key={y} value={y}>
+                  Année {y}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filtrer par période"
+              value={month || "all"}
+              onChange={(e) => setMonth(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm bg-white"
+            >
+              <option value="all">Toute l&apos;année</option>
+              {(data?.availableMonths ?? []).map((m) => (
+                <option key={m} value={m}>
+                  {formatMonthFull(m)}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -278,42 +275,51 @@ export default function DashboardPage() {
             <>
               {/* FINANCES & RENTABILITÉ */}
               <section className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                     Finances, CA &amp; Bénéfices
                   </h2>
                   <Link href="/frais" className="text-xs text-brand-700 font-medium hover:underline">
-                    Détail frais, matériel &amp; rentabilité →
+                    Frais &amp; matériel →
                   </Link>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                   <KpiCard
-                    label="CA encaissé (période)"
+                    label="CA encaissé (mois)"
                     value={formatXof(data.finances.revenueSelectedMonth)}
                     sub={`Attendu : ${formatXof(data.finances.expectedSelectedMonth)} (${data.finances.recoveryRateSelectedMonth}%)`}
-                    icon={<Wallet className="w-5 h-5 text-emerald-600" />}
+                    icon={<Wallet className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />}
                     accent="emerald"
                   />
                   <KpiCard
-                    label="Frais Starlink / mois (période)"
-                    value={formatXof(data.finances.expensesSelectedMonth)}
-                    sub={`Reste à encaisser : ${formatXof(data.finances.remainingSelectedMonth)}`}
-                    icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
+                    label="Reste à encaisser (mois)"
+                    value={formatXof(data.finances.remainingSelectedMonth)}
+                    sub={`Cumul impayés : ${formatXof(data.finances.totalRemainingAllTime)}`}
+                    icon={<AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600" />}
+                    accent={data.finances.remainingSelectedMonth > 0 ? "rose" : "emerald"}
                   />
                   <KpiCard
-                    label="Bénéfice net (période)"
+                    label="Frais Starlink (mois)"
+                    value={formatXof(data.finances.expensesSelectedMonth)}
+                    sub="Charges imputées au mois"
+                    icon={<AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />}
+                  />
+                  <KpiCard
+                    label="Bénéfice net (mois)"
                     value={formatXof(data.finances.profitSelectedMonth)}
-                    sub="CA encaissé − frais mensuels"
-                    icon={<TrendingUp className="w-5 h-5 text-brand-700" />}
+                    sub="CA encaissé − frais mois"
+                    icon={<TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-brand-700" />}
                     accent={data.finances.profitSelectedMonth >= 0 ? "emerald" : "rose"}
                   />
-                  <KpiCard
-                    label="Résultat net global (après matériel)"
-                    value={formatXof(data.finances.netProfitAllTime)}
-                    sub={`CA cumulé ${formatXof(data.finances.totalCollectedAllTime)} − Frais ${formatXof(data.finances.totalExpensesAllTime)}`}
-                    icon={<TrendingUp className="w-5 h-5 text-blue-600" />}
-                    accent={data.finances.netProfitAllTime >= 0 ? "emerald" : "rose"}
-                  />
+                  <div className="col-span-2 sm:col-span-1">
+                    <KpiCard
+                      label="Résultat net global"
+                      value={formatXof(data.finances.netProfitAllTime)}
+                      sub={`Après Starlink & matériel (${formatXof(data.finances.totalHardwareAllTime)})`}
+                      icon={<TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />}
+                      accent={data.finances.netProfitAllTime >= 0 ? "emerald" : "rose"}
+                    />
+                  </div>
                 </div>
               </section>
 
@@ -336,9 +342,36 @@ export default function DashboardPage() {
                   </Link>
                 </div>
 
+                {/* Filtre rapide mobile pour naviguer en 1 clic sans se perdre */}
+                <div className="flex lg:hidden gap-1.5 overflow-x-auto pb-2 mb-2">
+                  {[
+                    { key: "all", label: "Tout" },
+                    { key: "paid", label: `Effectués (${data.currentMonthPayments.paid.length})` },
+                    { key: "due", label: `Échéance (${data.currentMonthPayments.due.length})` },
+                    { key: "unpaid", label: `Non payés (${data.currentMonthPayments.unpaid.length})` },
+                  ].map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setMobilePayTab(t.key as "all" | "paid" | "due" | "unpaid")}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition ${
+                        mobilePayTab === t.key
+                          ? "bg-brand-800 text-white border-brand-800"
+                          : "bg-white text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                   {/* 1. Effectués */}
-                  <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden flex flex-col">
+                  <div
+                    className={`bg-white rounded-2xl border border-emerald-200 overflow-hidden flex-col ${
+                      mobilePayTab === "all" || mobilePayTab === "paid" ? "flex" : "hidden lg:flex"
+                    }`}
+                  >
                     <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -382,7 +415,11 @@ export default function DashboardPage() {
                   </div>
 
                   {/* 2. En échéance (aujourd'hui ou à venir ce mois-ci) */}
-                  <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden flex flex-col">
+                  <div
+                    className={`bg-white rounded-2xl border border-amber-200 overflow-hidden flex-col ${
+                      mobilePayTab === "all" || mobilePayTab === "due" ? "flex" : "hidden lg:flex"
+                    }`}
+                  >
                     <div className="px-4 py-3 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <CalendarClock className="w-4 h-4 text-amber-600" />
@@ -455,7 +492,11 @@ export default function DashboardPage() {
                   </div>
 
                   {/* 3. Non effectués (échéance passée) */}
-                  <div className="bg-white rounded-2xl border border-rose-200 overflow-hidden flex flex-col">
+                  <div
+                    className={`bg-white rounded-2xl border border-rose-200 overflow-hidden flex-col ${
+                      mobilePayTab === "all" || mobilePayTab === "unpaid" ? "flex" : "hidden lg:flex"
+                    }`}
+                  >
                     <div className="px-4 py-3 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <XCircle className="w-4 h-4 text-rose-600" />
@@ -811,13 +852,15 @@ function KpiCard({
   accent?: "emerald" | "rose";
 }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between">
+    <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 flex flex-col justify-between h-full">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
+        <span className="text-[11px] sm:text-xs font-medium text-slate-500 leading-snug">
+          {label}
+        </span>
         {icon}
       </div>
       <div
-        className={`text-xl font-bold mt-2 tabular-nums ${
+        className={`text-base sm:text-xl font-bold mt-2 tabular-nums ${
           accent === "emerald"
             ? "text-emerald-700"
             : accent === "rose"
@@ -827,7 +870,7 @@ function KpiCard({
       >
         {value}
       </div>
-      <div className="text-xs text-slate-400 mt-1">{sub}</div>
+      <div className="text-[11px] text-slate-400 mt-1 leading-snug">{sub}</div>
     </div>
   );
 }
