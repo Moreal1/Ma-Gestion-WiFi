@@ -5,6 +5,7 @@ import {
   ExcelReconciliationReport,
   Expense,
   ExpenseCategory,
+  ExtraRevenue,
   InvoiceStatus,
   MonthlyInvoice,
   Payment,
@@ -1051,6 +1052,12 @@ export async function getDashboardData(options?: {
   const sortedMonths = Array.from(monthsSet).sort(compareBillingMonths);
 
   const expenses = db.expenses ?? [];
+  const extraRevenues = db.extra_revenues ?? [];
+  const totalEntryFeesAllTime = extraRevenues.reduce(
+    (s, r) => s + r.total_amount_xof,
+    0
+  );
+  const totalGlobalRevenueAllTime = totalCollectedAllTime + totalEntryFeesAllTime;
   const totalStarlinkAllTime = expenses
     .filter((e) => e.category === "starlink")
     .reduce((s, e) => s + e.total_amount_xof, 0);
@@ -1154,6 +1161,8 @@ export async function getDashboardData(options?: {
       remainingSelectedMonth: remainingMonth,
       recoveryRateSelectedMonth: recoveryRate,
       totalCollectedAllTime,
+      totalEntryFeesAllTime,
+      totalGlobalRevenueAllTime,
       totalRemainingAllTime,
       expensesSelectedMonth: periodExpenses,
       profitSelectedMonth: collectedMonth - periodExpenses,
@@ -1162,8 +1171,8 @@ export async function getDashboardData(options?: {
       totalOtherExpensesAllTime,
       totalExpensesAllTime,
       operatingProfitAllTime:
-        totalCollectedAllTime - totalStarlinkAllTime - totalOtherExpensesAllTime,
-      netProfitAllTime: totalCollectedAllTime - totalExpensesAllTime,
+        totalGlobalRevenueAllTime - totalStarlinkAllTime - totalOtherExpensesAllTime,
+      netProfitAllTime: totalGlobalRevenueAllTime - totalExpensesAllTime,
     },
     subscriptions: {
       total: nonArchived.length,
@@ -1403,6 +1412,12 @@ export async function getProfitabilityOverview(yearFilter: string = "all") {
     (s, i) => s + i.paid_amount_xof,
     0
   );
+  const extraRevenues = db.extra_revenues ?? [];
+  const totalEntryFeesXof = extraRevenues.reduce(
+    (s, r) => s + r.total_amount_xof,
+    0
+  );
+  const totalGlobalRevenueXof = totalCaCollectedXof + totalEntryFeesXof;
   const totalStarlinkXof = expenses
     .filter((e) => e.category === "starlink")
     .reduce((s, e) => s + e.total_amount_xof, 0);
@@ -1414,10 +1429,10 @@ export async function getProfitabilityOverview(yearFilter: string = "all") {
     .reduce((s, e) => s + e.total_amount_xof, 0);
 
   const operatingProfitXof =
-    totalCaCollectedXof - totalStarlinkXof - totalOtherExpensesXof;
+    totalGlobalRevenueXof - totalStarlinkXof - totalOtherExpensesXof;
   const totalExpensesAllXof =
     totalStarlinkXof + totalHardwareXof + totalOtherExpensesXof;
-  const netProfitAfterHardwareXof = totalCaCollectedXof - totalExpensesAllXof;
+  const netProfitAfterHardwareXof = totalGlobalRevenueXof - totalExpensesAllXof;
   const hardwareRecoveryRate =
     totalHardwareXof > 0
       ? Math.round((operatingProfitXof / totalHardwareXof) * 100)
@@ -1427,6 +1442,8 @@ export async function getProfitabilityOverview(yearFilter: string = "all") {
     summary: {
       totalCaExpectedXof,
       totalCaCollectedXof,
+      totalEntryFeesXof,
+      totalGlobalRevenueXof,
       totalStarlinkXof,
       totalHardwareXof,
       totalOtherExpensesXof,
@@ -1439,5 +1456,81 @@ export async function getProfitabilityOverview(yearFilter: string = "all") {
     expenses: [...expenses].sort((a, b) =>
       b.expense_date.localeCompare(a.expense_date)
     ),
+    extraRevenues: [...extraRevenues].sort((a, b) =>
+      b.revenue_date.localeCompare(a.revenue_date)
+    ),
   };
+}
+
+/**
+ * Ajoute un frais d'entrée / installation ou autre recette ponctuelle.
+ */
+export async function createExtraRevenue(
+  input: {
+    label: string;
+    category: "installation" | "autre";
+    revenue_date: string;
+    quantity: number;
+    unit_price_xof: number;
+    notes?: string;
+  },
+  adminId: string | null
+): Promise<ExtraRevenue> {
+  const db = await readDatabase();
+  const now = new Date().toISOString();
+  const quantity = Math.max(1, Math.round(input.quantity));
+  const unitPrice = Math.max(0, Math.round(input.unit_price_xof));
+  const total = quantity * unitPrice;
+
+  const rev: ExtraRevenue = {
+    id: generateId(),
+    label: input.label.trim(),
+    category: input.category,
+    revenue_date: input.revenue_date,
+    quantity,
+    unit_price_xof: unitPrice,
+    total_amount_xof: total,
+    notes: (input.notes ?? "").trim(),
+    created_at: now,
+  };
+
+  db.extra_revenues = [rev, ...(db.extra_revenues ?? [])];
+  db.extra_revenues_seeded = true;
+
+  appendAudit(db, {
+    entity_type: "extra_revenue",
+    entity_id: rev.id,
+    action: "create",
+    summary: `Recette d'entrée / installation ajoutée : ${rev.label} — ${total} FCFA.`,
+    before_data: null,
+    after_data: rev as unknown as Record<string, unknown>,
+    actor_id: adminId,
+  });
+
+  await writeDatabase(db);
+  return rev;
+}
+
+export async function deleteExtraRevenue(
+  revenueId: string,
+  adminId: string | null
+): Promise<boolean> {
+  const db = await readDatabase();
+  const list = db.extra_revenues ?? [];
+  const target = list.find((r) => r.id === revenueId);
+  if (!target) return false;
+
+  db.extra_revenues = list.filter((r) => r.id !== revenueId);
+  appendAudit(db, {
+    entity_type: "extra_revenue",
+    entity_id: revenueId,
+    action: "delete",
+    summary: `Recette supprimée : ${target.label} (${target.total_amount_xof} FCFA).`,
+    before_data: target as unknown as Record<string, unknown>,
+    after_data: null,
+    actor_id: adminId,
+  });
+
+  await writeDatabase(db);
+  return true;
 }

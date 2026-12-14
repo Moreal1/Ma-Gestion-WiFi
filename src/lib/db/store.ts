@@ -4,7 +4,11 @@ import crypto from "crypto";
 import { get as blobGet, put as blobPut } from "@vercel/blob";
 import { DatabaseState, SubscriptionPlan } from "@/types/domain";
 import { getSupabaseAdminClient, isSupabaseAdminConfigured } from "./supabase";
-import { ensureExpensesSeeded, populateInitialSeedData } from "./seed";
+import {
+  ensureExpensesSeeded,
+  ensureExtraRevenuesSeeded,
+  populateInitialSeedData,
+} from "./seed";
 
 const DEFAULT_DB_DIR =
   process.env.VERCEL === "1"
@@ -79,6 +83,8 @@ export function createInitialDatabaseState(): DatabaseState {
     excel_import_batches: [],
     expenses: [],
     expenses_seeded: false,
+    extra_revenues: [],
+    extra_revenues_seeded: false,
   };
 
   // Pré-remplissage automatique (sauf si explicitement désactivé par les tests unitaires)
@@ -86,6 +92,7 @@ export function createInitialDatabaseState(): DatabaseState {
     return populateInitialSeedData(base);
   }
   ensureExpensesSeeded(base);
+  ensureExtraRevenuesSeeded(base);
   return base;
 }
 
@@ -112,7 +119,9 @@ async function readBlobDatabase(): Promise<DatabaseState> {
       const text = await new Response(result.stream).text();
       if (text.trim()) {
         const parsed = JSON.parse(text) as DatabaseState;
-        if (ensureExpensesSeeded(parsed)) {
+        const c1 = ensureExpensesSeeded(parsed);
+        const c2 = ensureExtraRevenuesSeeded(parsed);
+        if (c1 || c2) {
           await writeBlobDatabase(parsed);
         }
         return parsed;
@@ -187,7 +196,9 @@ export async function readDatabase(): Promise<DatabaseState> {
   const filePath = ensureLocalDbExists();
   const raw = fs.readFileSync(filePath, "utf-8");
   const parsed = JSON.parse(raw) as DatabaseState;
-  if (ensureExpensesSeeded(parsed)) {
+  const c1 = ensureExpensesSeeded(parsed);
+  const c2 = ensureExtraRevenuesSeeded(parsed);
+  if (c1 || c2) {
     fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
   }
   return parsed;

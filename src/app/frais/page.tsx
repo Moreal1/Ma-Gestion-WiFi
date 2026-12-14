@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { Expense, ExpenseCategory } from "@/types/domain";
+import { Expense, ExpenseCategory, ExtraRevenue } from "@/types/domain";
 import {
   formatDateFr,
   formatMonthFull,
@@ -24,6 +24,8 @@ interface ProfitabilityResponse {
   summary: {
     totalCaExpectedXof: number;
     totalCaCollectedXof: number;
+    totalEntryFeesXof: number;
+    totalGlobalRevenueXof: number;
     totalStarlinkXof: number;
     totalHardwareXof: number;
     totalOtherExpensesXof: number;
@@ -44,6 +46,7 @@ interface ProfitabilityResponse {
     marginRate: number;
   }>;
   expenses: Expense[];
+  extraRevenues: ExtraRevenue[];
 }
 
 const CATEGORY_LABELS: Record<ExpenseCategory, { label: string; cls: string }> = {
@@ -57,6 +60,13 @@ export default function FraisBeneficesPage() {
   const [data, setData] = useState<ProfitabilityResponse | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [showModal, setShowModal] = useState(false);
+  const [showRevModal, setShowRevModal] = useState(false);
+  const [revLabel, setRevLabel] = useState("Frais d'entrée abonnement — nouvelle maison");
+  const [revDate, setRevDate] = useState(getDakarTodayISO());
+  const [revQty, setRevQty] = useState(1);
+  const [revPrice, setRevPrice] = useState(25000);
+  const [revNotes, setRevNotes] = useState("");
+  const [savingRev, setSavingRev] = useState(false);
 
   // Formulaire nouveau frais
   const [label, setLabel] = useState("");
@@ -134,6 +144,41 @@ export default function FraisBeneficesPage() {
     if (res.ok) load();
   };
 
+  const handleCreateRevenue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingRev(true);
+    try {
+      const res = await fetch("/api/revenues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: revLabel,
+          category: "installation",
+          revenue_date: revDate,
+          quantity: Number(revQty),
+          unit_price_xof: Number(revPrice),
+          notes: revNotes,
+        }),
+      });
+      if (res.ok) {
+        setShowRevModal(false);
+        setRevNotes("");
+        setRevQty(1);
+        load();
+      }
+    } finally {
+      setSavingRev(false);
+    }
+  };
+
+  const handleDeleteRevenue = async (id: string, itemLabel: string) => {
+    if (!window.confirm(`Supprimer « ${itemLabel} » ?`)) return;
+    const res = await fetch(`/api/revenues?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) load();
+  };
+
   const filteredExpenses = (data?.expenses ?? []).filter((e) =>
     categoryFilter === "all" ? true : e.category === categoryFilter
   );
@@ -148,12 +193,19 @@ export default function FraisBeneficesPage() {
         {data && (
           <>
             {/* Synthèse Rentabilité globale */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
               <SummaryCard
-                label="CA encaissé cumulé"
-                value={formatXof(data.summary.totalCaCollectedXof)}
-                sub={`Attendu : ${formatXof(data.summary.totalCaExpectedXof)}`}
+                label="CA global encaissé"
+                value={formatXof(data.summary.totalGlobalRevenueXof)}
+                sub={`Abonnements ${formatXof(data.summary.totalCaCollectedXof)} + Entrées ${formatXof(data.summary.totalEntryFeesXof)}`}
                 icon={<Wallet className="w-5 h-5 text-brand-700" />}
+              />
+              <SummaryCard
+                label="Frais d'entrée / installation"
+                value={formatXof(data.summary.totalEntryFeesXof)}
+                sub="Versés à l'abonnement initial"
+                icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
+                tone="text-emerald-700"
               />
               <SummaryCard
                 label="Frais Starlink cumulés"
@@ -162,29 +214,75 @@ export default function FraisBeneficesPage() {
                 icon={<Wifi className="w-5 h-5 text-blue-600" />}
               />
               <SummaryCard
-                label="Bénéfice d'exploitation"
-                value={formatXof(data.summary.operatingProfitXof)}
-                sub="CA encaissé − Starlink & maintenance"
-                icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
-                tone={data.summary.operatingProfitXof >= 0 ? "text-emerald-700" : "text-rose-700"}
-              />
-              <SummaryCard
                 label="Investissement matériel"
                 value={formatXof(data.summary.totalHardwareXof)}
                 sub={`Amorti à ${data.summary.hardwareRecoveryRate}% par l'exploitation`}
                 icon={<Wrench className="w-5 h-5 text-purple-600" />}
               />
-              <SummaryCard
-                label="Résultat net global"
-                value={formatXof(data.summary.netProfitAfterHardwareXof)}
-                sub="Après Starlink & tout le matériel"
-                icon={<TrendingUp className="w-5 h-5 text-emerald-700" />}
-                tone={
-                  data.summary.netProfitAfterHardwareXof >= 0
-                    ? "text-emerald-700"
-                    : "text-rose-700"
-                }
-              />
+              <div className="col-span-2 sm:col-span-1">
+                <SummaryCard
+                  label="Résultat net global"
+                  value={formatXof(data.summary.netProfitAfterHardwareXof)}
+                  sub="CA global − Starlink − tout le matériel"
+                  icon={<TrendingUp className="w-5 h-5 text-emerald-700" />}
+                  tone={
+                    data.summary.netProfitAfterHardwareXof >= 0
+                      ? "text-emerald-700"
+                      : "text-rose-700"
+                  }
+                />
+              </div>
+            </div>
+
+            {/* Frais d'entrée / installation encaissés */}
+            <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden">
+              <div className="px-5 py-4 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold text-emerald-950 text-sm sm:text-base">
+                    Frais d&apos;entrée / installation encaissés ({formatXof(data.summary.totalEntryFeesXof)})
+                  </h2>
+                  <p className="text-xs text-emerald-800">
+                    Sommes versées par les maisons lors de leur entrée / raccordement initial
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRevModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-800"
+                >
+                  <Plus className="w-4 h-4" />
+                  Ajouter un frais d&apos;entrée
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {data.extraRevenues.map((rev) => (
+                  <div
+                    key={rev.id}
+                    className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+                  >
+                    <div>
+                      <div className="font-medium text-slate-900">{rev.label}</div>
+                      <div className="text-xs text-slate-500">
+                        {rev.quantity} × {formatXof(rev.unit_price_xof)}
+                        {rev.notes ? ` • ${rev.notes}` : ""}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold tabular-nums text-emerald-700">
+                        +{formatXof(rev.total_amount_xof)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRevenue(rev.id, rev.label)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* Tableau CA & Bénéfices mois par mois */}
@@ -493,6 +591,102 @@ export default function FraisBeneficesPage() {
                   className="px-5 py-2 rounded-lg bg-brand-800 text-white text-sm font-semibold hover:bg-brand-700 disabled:opacity-50"
                 >
                   {saving ? "Enregistrement..." : "Enregistrer le frais"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Ajouter un frais d'entrée */}
+      {showRevModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-emerald-700 text-white">
+              <h2 className="text-base font-semibold">Ajouter un frais d&apos;entrée / installation</h2>
+              <button
+                type="button"
+                onClick={() => setShowRevModal(false)}
+                className="p-1 rounded-lg hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateRevenue} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Libellé *</label>
+                <input
+                  required
+                  value={revLabel}
+                  onChange={(e) => setRevLabel(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Nombre *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={revQty}
+                    onChange={(e) => setRevQty(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Montant / unité (FCFA) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    required
+                    value={revPrice}
+                    onChange={(e) => setRevPrice(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={revDate}
+                  onChange={(e) => setRevDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Notes</label>
+                <input
+                  value={revNotes}
+                  onChange={(e) => setRevNotes(e.target.value)}
+                  placeholder="Nom de la maison..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center justify-between text-sm">
+                <span className="text-emerald-800">Total encaissé :</span>
+                <strong className="text-emerald-900 text-base tabular-nums">
+                  +{formatXof((Number(revQty) || 0) * (Number(revPrice) || 0))}
+                </strong>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRevModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRev}
+                  className="px-5 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  {savingRev ? "Enregistrement..." : "Enregistrer"}
                 </button>
               </div>
             </form>

@@ -3,6 +3,7 @@ import {
   DatabaseState,
   ExcelImportBatch,
   Expense,
+  ExtraRevenue,
   InvoiceStatus,
   Subscriber,
 } from "@/types/domain";
@@ -184,6 +185,60 @@ export function ensureExpensesSeeded(state: DatabaseState): boolean {
 }
 
 /**
+ * Frais d'entrée / installation versés au moment de l'abonnement (total : 225 000 FCFA) :
+ * - 6 maisons × 20 000 FCFA = 120 000 FCFA
+ * - 3 maisons × 25 000 FCFA = 75 000 FCFA
+ * - 1 maison × 30 000 FCFA = 30 000 FCFA
+ */
+export function buildInitialExtraRevenues(): ExtraRevenue[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "rev-entry-6x20k",
+      label: "Frais d'entrée abonnement — 6 maisons",
+      category: "installation",
+      revenue_date: "2025-09-01",
+      quantity: 6,
+      unit_price_xof: 20000,
+      total_amount_xof: 120000,
+      notes: "6 maisons × 20 000 FCFA versés à l'entrée",
+      created_at: now,
+    },
+    {
+      id: "rev-entry-3x25k",
+      label: "Frais d'entrée abonnement — 3 maisons",
+      category: "installation",
+      revenue_date: "2026-01-01",
+      quantity: 3,
+      unit_price_xof: 25000,
+      total_amount_xof: 75000,
+      notes: "3 maisons × 25 000 FCFA versés à l'entrée",
+      created_at: now,
+    },
+    {
+      id: "rev-entry-1x30k",
+      label: "Frais d'entrée abonnement — 1 maison",
+      category: "installation",
+      revenue_date: "2026-01-01",
+      quantity: 1,
+      unit_price_xof: 30000,
+      total_amount_xof: 30000,
+      notes: "1 maison × 30 000 FCFA versé à l'entrée",
+      created_at: now,
+    },
+  ];
+}
+
+export function ensureExtraRevenuesSeeded(state: DatabaseState): boolean {
+  if (state.extra_revenues_seeded && Array.isArray(state.extra_revenues)) {
+    return false;
+  }
+  state.extra_revenues = buildInitialExtraRevenues();
+  state.extra_revenues_seeded = true;
+  return true;
+}
+
+/**
  * Pré-remplit la base de données initiale avec les 15 abonnés et leur historique
  * dès le premier démarrage afin que l'application soit immédiatement autonome
  * sans aucune importation Excel manuelle requise.
@@ -338,5 +393,6 @@ export function populateInitialSeedData(
   });
 
   ensureExpensesSeeded(baseState);
+  ensureExtraRevenuesSeeded(baseState);
   return baseState;
 }

@@ -414,10 +414,12 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     const prof = await getProfitabilityOverview("all");
 
     expect(prof.summary.totalCaCollectedXof).toBe(1006500);
+    expect(prof.summary.totalEntryFeesXof).toBe(225000); // 6*20k + 3*25k + 1*30k
+    expect(prof.summary.totalGlobalRevenueXof).toBe(1231500);
     expect(prof.summary.totalStarlinkXof).toBe(390000); // 60 000 Janv + 11 * 30 000 Fév-Déc
     expect(prof.summary.totalHardwareXof).toBe(588000); // Kit 305k + 12 routeurs 120k + câbles 66k + ...
-    expect(prof.summary.operatingProfitXof).toBe(616500);
-    expect(prof.summary.netProfitAfterHardwareXof).toBe(28500);
+    expect(prof.summary.operatingProfitXof).toBe(841500);
+    expect(prof.summary.netProfitAfterHardwareXof).toBe(253500);
 
     const jan26 = prof.monthlySeries.find((m) => m.month === "2026-01")!;
     expect(jan26.caCollectedXof).toBe(52000);
@@ -445,7 +447,7 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     expect(created.total_amount_xof).toBe(5000);
 
     const profAfter = await getProfitabilityOverview("all");
-    expect(profAfter.summary.netProfitAfterHardwareXof).toBe(23500);
+    expect(profAfter.summary.netProfitAfterHardwareXof).toBe(248500);
 
     // Suppression du frais
     const deleted = await deleteExpense(created.id, "admin-singleton-1");

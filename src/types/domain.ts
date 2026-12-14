@@ -27,6 +27,18 @@ export interface Expense {
   created_at: string;
 }
 
+export interface ExtraRevenue {
+  id: string;
+  label: string;
+  category: "installation" | "autre";
+  revenue_date: string; // YYYY-MM-DD
+  quantity: number;
+  unit_price_xof: number;
+  total_amount_xof: number;
+  notes: string;
+  created_at: string;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -248,6 +260,8 @@ export interface DatabaseState {
   excel_import_batches: ExcelImportBatch[];
   expenses?: Expense[];
   expenses_seeded?: boolean;
+  extra_revenues?: ExtraRevenue[];
+  extra_revenues_seeded?: boolean;
 }
 
 export interface OfflineQueuedPayment {
