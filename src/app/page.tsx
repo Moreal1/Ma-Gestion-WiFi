@@ -29,8 +29,12 @@ import {
   Clock,
   ArrowRight,
   FileSpreadsheet,
+  CheckCircle2,
+  CalendarClock,
+  XCircle,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { QuickPaymentModal } from "@/components/QuickPaymentModal";
 import { formatDateFr, formatMonthFull, formatXof } from "@/lib/dates";
 import { PAYMENT_METHOD_LABELS } from "@/lib/reports/exports";
 import { PaymentMethod } from "@/types/domain";
@@ -42,6 +46,48 @@ interface DashboardResponse {
   hasImportedData: boolean;
   availableMonths: string[];
   availableYears: string[];
+  currentMonthPayments: {
+    month: string;
+    paid: Array<{
+      invoice: {
+        id: string;
+        billing_month: string;
+        due_date: string;
+        expected_amount_xof: number;
+        paid_amount_xof: number;
+        balance_xof: number;
+        status: string;
+      };
+      subscriber: { id: string; full_name: string; subscription_type: string } | null;
+    }>;
+    paidTotalXof: number;
+    due: Array<{
+      invoice: {
+        id: string;
+        billing_month: string;
+        due_date: string;
+        expected_amount_xof: number;
+        paid_amount_xof: number;
+        balance_xof: number;
+        status: string;
+      };
+      subscriber: { id: string; full_name: string; subscription_type: string } | null;
+    }>;
+    dueTotalXof: number;
+    unpaid: Array<{
+      invoice: {
+        id: string;
+        billing_month: string;
+        due_date: string;
+        expected_amount_xof: number;
+        paid_amount_xof: number;
+        balance_xof: number;
+        status: string;
+      };
+      subscriber: { id: string; full_name: string; subscription_type: string } | null;
+    }>;
+    unpaidTotalXof: number;
+  };
   finances: {
     revenueSelectedMonth: number;
     expectedSelectedMonth: number;
@@ -113,6 +159,10 @@ export default function DashboardPage() {
   const [year, setYear] = useState<string>("all");
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [quickPayTarget, setQuickPayTarget] = useState<{
+    subId: string;
+    invId: string;
+  } | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -253,6 +303,202 @@ export default function DashboardPage() {
                     sub="Reste global à percevoir"
                     icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
                   />
+                </div>
+              </section>
+
+              {/* PAIEMENTS DU MOIS EN COURS : EFFECTUÉS / EN ÉCHÉANCE / NON EFFECTUÉS */}
+              <section>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Paiements du mois — {formatMonthFull(data.currentMonthPayments.month)}
+                  </h2>
+                  <Link href="/echeances" className="text-xs text-brand-700 hover:underline">
+                    Voir toutes les échéances
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  {/* 1. Effectués */}
+                  <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden flex flex-col">
+                    <div className="px-4 py-3 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span className="font-semibold text-sm text-emerald-900">
+                          Effectués ({data.currentMonthPayments.paid.length})
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold tabular-nums text-emerald-800">
+                        {formatXof(data.currentMonthPayments.paidTotalXof)}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2 max-h-72 overflow-y-auto flex-1">
+                      {data.currentMonthPayments.paid.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-4 text-center">
+                          Aucun paiement effectué sur ce mois.
+                        </p>
+                      ) : (
+                        data.currentMonthPayments.paid.map(({ invoice, subscriber }) => (
+                          <div
+                            key={invoice.id}
+                            className="p-2.5 rounded-xl bg-emerald-50/40 border border-emerald-100 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <Link
+                                href={subscriber ? `/abonnes/${subscriber.id}` : "#"}
+                                className="font-semibold text-slate-900 hover:underline truncate block"
+                              >
+                                {subscriber?.full_name ?? "Abonné"}
+                              </Link>
+                              <div className="text-slate-500">
+                                Échéance : {formatDateFr(invoice.due_date)}
+                              </div>
+                            </div>
+                            <span className="font-bold tabular-nums text-emerald-700 shrink-0">
+                              {formatXof(invoice.paid_amount_xof)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 2. En échéance (aujourd'hui ou à venir ce mois-ci) */}
+                  <div className="bg-white rounded-2xl border border-amber-200 overflow-hidden flex flex-col">
+                    <div className="px-4 py-3 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CalendarClock className="w-4 h-4 text-amber-600" />
+                        <span className="font-semibold text-sm text-amber-900">
+                          En échéance ({data.currentMonthPayments.due.length})
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold tabular-nums text-amber-900">
+                        {formatXof(data.currentMonthPayments.dueTotalXof)}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2 max-h-72 overflow-y-auto flex-1">
+                      {data.currentMonthPayments.due.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-4 text-center">
+                          Aucune échéance en attente sur ce mois.
+                        </p>
+                      ) : (
+                        data.currentMonthPayments.due.map(({ invoice, subscriber }) => {
+                          const isToday = invoice.due_date === data.todayISO;
+                          return (
+                            <div
+                              key={invoice.id}
+                              className="p-2.5 rounded-xl bg-amber-50/40 border border-amber-100 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <Link
+                                  href={subscriber ? `/abonnes/${subscriber.id}` : "#"}
+                                  className="font-semibold text-slate-900 hover:underline truncate block"
+                                >
+                                  {subscriber?.full_name ?? "Abonné"}
+                                </Link>
+                                <div className="text-amber-800 flex items-center gap-1.5">
+                                  <span>Le {formatDateFr(invoice.due_date)}</span>
+                                  {isToday && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 font-semibold text-[10px]">
+                                      Aujourd&apos;hui
+                                    </span>
+                                  )}
+                                  {invoice.paid_amount_xof > 0 && (
+                                    <span className="text-[10px] text-blue-700 font-medium">
+                                      Partiel
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-bold tabular-nums text-amber-900">
+                                  {formatXof(invoice.balance_xof)}
+                                </span>
+                                {subscriber && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQuickPayTarget({
+                                        subId: subscriber.id,
+                                        invId: invoice.id,
+                                      })
+                                    }
+                                    className="px-2 py-1 rounded-md bg-brand-800 text-white text-[11px] font-semibold hover:bg-brand-700"
+                                  >
+                                    Encaisser
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 3. Non effectués (échéance passée) */}
+                  <div className="bg-white rounded-2xl border border-rose-200 overflow-hidden flex flex-col">
+                    <div className="px-4 py-3 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <XCircle className="w-4 h-4 text-rose-600" />
+                        <span className="font-semibold text-sm text-rose-900">
+                          Non effectués ({data.currentMonthPayments.unpaid.length})
+                        </span>
+                      </div>
+                      <span className="text-xs font-bold tabular-nums text-rose-800">
+                        {formatXof(data.currentMonthPayments.unpaidTotalXof)}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2 max-h-72 overflow-y-auto flex-1">
+                      {data.currentMonthPayments.unpaid.length === 0 ? (
+                        <p className="text-xs text-emerald-700 py-4 text-center">
+                          Aucun paiement en retard sur ce mois !
+                        </p>
+                      ) : (
+                        data.currentMonthPayments.unpaid.map(({ invoice, subscriber }) => (
+                          <div
+                            key={invoice.id}
+                            className="p-2.5 rounded-xl bg-rose-50/40 border border-rose-100 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <Link
+                                href={subscriber ? `/abonnes/${subscriber.id}` : "#"}
+                                className="font-semibold text-slate-900 hover:underline truncate block"
+                              >
+                                {subscriber?.full_name ?? "Abonné"}
+                              </Link>
+                              <div className="text-rose-700">
+                                Échu le {formatDateFr(invoice.due_date)}
+                                {invoice.paid_amount_xof > 0 && (
+                                  <span className="ml-1.5 text-blue-700 font-medium">
+                                    (reçu {formatXof(invoice.paid_amount_xof)})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="font-bold tabular-nums text-rose-700">
+                                {formatXof(invoice.balance_xof)}
+                              </span>
+                              {subscriber && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setQuickPayTarget({
+                                      subId: subscriber.id,
+                                      invId: invoice.id,
+                                    })
+                                  }
+                                  className="px-2 py-1 rounded-md bg-rose-700 text-white text-[11px] font-semibold hover:bg-rose-800"
+                                >
+                                  Encaisser
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
               </section>
 
@@ -503,6 +749,14 @@ export default function DashboardPage() {
           )
         )}
       </div>
+
+      <QuickPaymentModal
+        open={Boolean(quickPayTarget)}
+        onClose={() => setQuickPayTarget(null)}
+        preselectedSubscriberId={quickPayTarget?.subId}
+        preselectedInvoiceId={quickPayTarget?.invId}
+        onSuccess={loadDashboard}
+      />
     </AppShell>
   );
 }

@@ -1054,6 +1054,24 @@ export async function getDashboardData(options?: {
     new Set(availableMonths.map((m) => m.slice(0, 4)))
   ).sort();
 
+  // Suivi détaillé des paiements du mois ciblé (effectués / en échéance / non effectués)
+  const trackingMonth = selectedMonth === "all" ? currentMonth : selectedMonth;
+  const trackingInvoices = activeInvoicesAll
+    .filter((i) => i.billing_month === trackingMonth)
+    .map((i) => ({
+      invoice: i,
+      subscriber: subscriberMap.get(i.subscriber_id) ?? null,
+    }))
+    .sort((a, b) => a.invoice.due_date.localeCompare(b.invoice.due_date));
+
+  const monthPaid = trackingInvoices.filter((x) => x.invoice.balance_xof === 0);
+  const monthDue = trackingInvoices.filter(
+    (x) => x.invoice.balance_xof > 0 && x.invoice.due_date >= todayISO
+  );
+  const monthUnpaid = trackingInvoices.filter(
+    (x) => x.invoice.balance_xof > 0 && x.invoice.due_date < todayISO
+  );
+
   return {
     todayISO,
     selectedMonth,
@@ -1061,6 +1079,15 @@ export async function getDashboardData(options?: {
     hasImportedData: db.subscribers.length > 0,
     availableMonths,
     availableYears,
+    currentMonthPayments: {
+      month: trackingMonth,
+      paid: monthPaid,
+      paidTotalXof: monthPaid.reduce((s, x) => s + x.invoice.paid_amount_xof, 0),
+      due: monthDue,
+      dueTotalXof: monthDue.reduce((s, x) => s + x.invoice.balance_xof, 0),
+      unpaid: monthUnpaid,
+      unpaidTotalXof: monthUnpaid.reduce((s, x) => s + x.invoice.balance_xof, 0),
+    },
     finances: {
       revenueSelectedMonth: collectedMonth,
       expectedSelectedMonth: expectedMonth,

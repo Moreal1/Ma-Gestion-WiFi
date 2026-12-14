@@ -280,6 +280,20 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     expect(dash.subscriptions.suspended).toBe(1);
     expect(dash.finances.expectedSelectedMonth).toBe(102500);
     expect(dash.finances.revenueSelectedMonth).toBe(52500);
+    expect(dash.currentMonthPayments.month).toBe("2026-11");
+    expect(dash.currentMonthPayments.paid.length).toBe(6);
+    expect(dash.currentMonthPayments.paidTotalXof).toBe(52500);
+    expect(dash.currentMonthPayments.unpaid.length).toBe(5);
+    expect(dash.currentMonthPayments.unpaidTotalXof).toBe(50000);
+
+    // Vérifie aussi Déc-26 au 14/12/2026 : séparation En échéance (>= 14/12) vs Non effectués (< 14/12)
+    const dashDec = await getDashboardData({ month: "2026-12", year: "2026", todayISO: "2026-12-14" });
+    expect(dashDec.currentMonthPayments.paid.length).toBe(0);
+    expect(dashDec.currentMonthPayments.due.length).toBeGreaterThan(0);
+    expect(dashDec.currentMonthPayments.unpaid.length).toBeGreaterThan(0);
+    expect(
+      dashDec.currentMonthPayments.dueTotalXof + dashDec.currentMonthPayments.unpaidTotalXof
+    ).toBe(102500);
 
     const db = await readDatabase();
     const gueye = db.subscribers.find((s) => s.full_name === "Maison 1 - Gueye_Family")!;
