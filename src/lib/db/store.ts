@@ -4,7 +4,10 @@ import crypto from "crypto";
 import { DatabaseState, SubscriptionPlan } from "@/types/domain";
 import { getSupabaseAdminClient, isSupabaseAdminConfigured } from "./supabase";
 
-const DEFAULT_DB_DIR = path.join(process.cwd(), ".data");
+const DEFAULT_DB_DIR =
+  process.env.VERCEL === "1"
+    ? "/tmp/ma-gestion-wifi-data"
+    : path.join(process.cwd(), ".data");
 const DEFAULT_DB_FILE = path.join(DEFAULT_DB_DIR, "ma-gestion-wifi.json");
 
 export function getDbFilePath(): string {
