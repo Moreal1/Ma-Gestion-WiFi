@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { InvoiceStatusBadge } from "@/components/StatusBadge";
 import { QuickPaymentModal } from "@/components/QuickPaymentModal";
 import { MonthlyInvoice } from "@/types/domain";
-import { formatDateFr, formatMonthFull, formatXof, getDakarCurrentMonth } from "@/lib/dates";
+import { addMonths, formatDateFr, formatMonthFull, formatXof, getDakarCurrentMonth } from "@/lib/dates";
 
 type EnrichedInvoice = MonthlyInvoice & {
   subscriber_name: string;
@@ -17,7 +17,7 @@ type EnrichedInvoice = MonthlyInvoice & {
 export default function EcheancesPage() {
   const [invoices, setInvoices] = useState<EnrichedInvoice[]>([]);
   const [months, setMonths] = useState<string[]>([]);
-  const [monthFilter, setMonthFilter] = useState<string>(getDakarCurrentMonth());
+  const [monthFilter, setMonthFilter] = useState<string>(addMonths(getDakarCurrentMonth(), -1));
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [newMonth, setNewMonth] = useState<string>(getDakarCurrentMonth());
   const [generating, setGenerating] = useState(false);
@@ -128,8 +128,8 @@ export default function EcheancesPage() {
               <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="text-left px-4 py-3">Client</th>
-                  <th className="text-left px-4 py-3">Mois</th>
-                  <th className="text-left px-4 py-3">Échéance</th>
+                  <th className="text-left px-4 py-3">Mois consommé</th>
+                  <th className="text-left px-4 py-3">Échéance (M+1)</th>
                   <th className="text-right px-4 py-3">Attendu</th>
                   <th className="text-right px-4 py-3">Encaissé</th>
                   <th className="text-right px-4 py-3">Solde</th>

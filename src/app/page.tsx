@@ -48,6 +48,7 @@ interface DashboardResponse {
   availableYears: string[];
   currentMonthPayments: {
     month: string;
+    paymentMonth: string;
     paid: Array<{
       invoice: {
         id: string;
@@ -309,9 +310,17 @@ export default function DashboardPage() {
               {/* PAIEMENTS DU MOIS EN COURS : EFFECTUÉS / EN ÉCHÉANCE / NON EFFECTUÉS */}
               <section>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Paiements du mois — {formatMonthFull(data.currentMonthPayments.month)}
-                  </h2>
+                  <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Paiements de {formatMonthFull(data.currentMonthPayments.paymentMonth)} —{" "}
+                      <span className="text-brand-800">
+                        Consommation {formatMonthFull(data.currentMonthPayments.month)}
+                      </span>
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Règle terme échu : la consommation d&apos;un mois est payable le mois suivant.
+                    </p>
+                  </div>
                   <Link href="/echeances" className="text-xs text-brand-700 hover:underline">
                     Voir toutes les échéances
                   </Link>

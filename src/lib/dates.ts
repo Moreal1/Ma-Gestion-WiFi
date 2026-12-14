@@ -55,12 +55,26 @@ export function daysInMonth(year: number, month1Based: number): number {
   return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();
 }
 
+export function addMonths(billingMonth: string, delta: number): string {
+  const [yStr, mStr] = billingMonth.split("-");
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const totalMonths = year * 12 + (month - 1) + delta;
+  const nextYear = Math.floor(totalMonths / 12);
+  const nextMonth = (totalMonths % 12) + 1;
+  return `${nextYear}-${String(nextMonth).padStart(2, "0")}`;
+}
+
 /**
- * Calcule la date d'échéance YYYY-MM-DD pour un mois donné (YYYY-MM) et un jour habituel (1..31).
- * Gère automatiquement les mois courts (ex: jour 30 ou 31 en février -> 28 ou 29).
+ * Calcule la date d'échéance YYYY-MM-DD pour un mois de consommation donné (YYYY-MM)
+ * et un jour habituel de paiement (1..31).
+ * Règle métier : la consommation du mois M est payable le mois suivant (M+1).
+ * Exemple : consommation de décembre 2026 (2026-12) -> échéance en janvier 2027 (2027-01-XX).
+ * Gère automatiquement les mois courts (ex: consommation janvier jour 30/31 -> 28 ou 29 février).
  */
 export function computeDueDate(billingMonth: string, billingDay: number): string {
-  const [yStr, mStr] = billingMonth.split("-");
+  const paymentMonth = addMonths(billingMonth, 1);
+  const [yStr, mStr] = paymentMonth.split("-");
   const year = Number(yStr);
   const month = Number(mStr);
   const maxDay = daysInMonth(year, month);

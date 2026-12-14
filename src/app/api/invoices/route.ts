@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   const db = await readDatabase();
   const todayISO = getDakarTodayISO();
-  if (refreshOverdueStatuses(db.monthly_invoices, todayISO)) {
+  if (refreshOverdueStatuses(db.monthly_invoices, todayISO, db.subscribers)) {
     await writeDatabase(db);
   }
 

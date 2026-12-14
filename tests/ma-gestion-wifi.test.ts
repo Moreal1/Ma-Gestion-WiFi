@@ -85,12 +85,12 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     expect(fary?.wan_ip).toBe("Diop Family");
   });
 
-  it("2. Calcul des mensualités : unicité et gestion des mois courts (février, avril, bissextile)", async () => {
-    expect(computeDueDate("2026-02", 30)).toBe("2026-02-28");
-    expect(computeDueDate("2026-02", 31)).toBe("2026-02-28");
-    expect(computeDueDate("2028-02", 30)).toBe("2028-02-29");
-    expect(computeDueDate("2026-04", 31)).toBe("2026-04-30");
-    expect(computeDueDate("2026-05", 9)).toBe("2026-05-09");
+  it("2. Calcul des mensualités : unicité et gestion des mois courts en paiement M+1 (février, avril, bissextile, déc->janv)", async () => {
+    expect(computeDueDate("2026-01", 30)).toBe("2026-02-28");
+    expect(computeDueDate("2026-01", 31)).toBe("2026-02-28");
+    expect(computeDueDate("2028-01", 30)).toBe("2028-02-29");
+    expect(computeDueDate("2026-03", 31)).toBe("2026-04-30");
+    expect(computeDueDate("2026-12", 9)).toBe("2027-01-09");
 
     const report = buildOfficialReconciliationReport("2026-12-14");
     await validateAndImportExcel(report, "admin-singleton-1", "2026-12-14");
@@ -229,12 +229,24 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
 
     const unpaid = await getUnpaidOverview("2026-12-14");
     expect(unpaid.total_remaining_all_xof).toBe(193500);
-    // Au 14/12/2026, Maison 3 (jour 28) a Déc-26 (échéance 28/12/2026) en "exigible en cours", pas en "échu" !
+    // Règle M+1 au 14/12/2026 :
+    // - Maison 3 (jour 28) : Nov-26 payé, Déc-26 payable le 28/01/2027 (futur, pas échu ni exigible en déc)
     const diop = unpaid.items.find((i) => i.subscriber.full_name === "Maison 3 - Diop_Family")!;
     expect(diop.historical_overdue_xof).toBe(0);
-    expect(diop.currently_due_xof).toBe(10000);
+    expect(diop.currently_due_xof).toBe(0);
+    expect(diop.future_unpaid_xof).toBe(10000);
 
-    // Maison 2 (Beug_Fallou) a 3 mois passés impayés (Mars, Mai, Juin 2026) -> 30 000 FCFA échus
+    // - Maison 5 (jour 16) : Nov-26 payable le 16/12/2026 (exigible en cours), Déc-26 payable le 16/01/2027
+    const ciss2 = unpaid.items.find((i) => i.subscriber.full_name === "Maison 5 - Ciss_Family2")!;
+    expect(ciss2.historical_overdue_xof).toBe(0);
+    expect(ciss2.currently_due_xof).toBe(10000);
+    expect(ciss2.future_unpaid_xof).toBe(10000);
+
+    // - Maison 4 (jour 7) : Nov-26 était payable le 07/12/2026 (échu / en retard)
+    const fall = unpaid.items.find((i) => i.subscriber.full_name === "Maison 4 - Fall_Family")!;
+    expect(fall.historical_overdue_xof).toBe(10000);
+
+    // - Maison 2 (Beug_Fallou) : 3 mois passés impayés (Mars, Mai, Juin 2026) -> 30 000 FCFA échus
     const beug = unpaid.items.find((i) => i.subscriber.full_name === "Maison 2 - Beug_Fallou")!;
     expect(beug.historical_overdue_xof).toBe(30000);
     expect(beug.currently_due_xof).toBe(0);
@@ -274,26 +286,32 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     const report = buildOfficialReconciliationReport("2026-12-14");
     await validateAndImportExcel(report, "admin-singleton-1", "2026-12-14");
 
-    const dash = await getDashboardData({ month: "2026-11", year: "2026", todayISO: "2026-12-14" });
+    // Au 14/12/2026, les paiements du mois en cours (Décembre 2026) concernent la consommation de Novembre 2026
+    const dash = await getDashboardData({ year: "2026", todayISO: "2026-12-14" });
+    expect(dash.selectedMonth).toBe("2026-11");
     expect(dash.subscriptions.total).toBe(15);
     expect(dash.subscriptions.active).toBe(14);
     expect(dash.subscriptions.suspended).toBe(1);
     expect(dash.finances.expectedSelectedMonth).toBe(102500);
     expect(dash.finances.revenueSelectedMonth).toBe(52500);
     expect(dash.currentMonthPayments.month).toBe("2026-11");
+    expect(dash.currentMonthPayments.paymentMonth).toBe("2026-12");
     expect(dash.currentMonthPayments.paid.length).toBe(6);
     expect(dash.currentMonthPayments.paidTotalXof).toBe(52500);
-    expect(dash.currentMonthPayments.unpaid.length).toBe(5);
-    expect(dash.currentMonthPayments.unpaidTotalXof).toBe(50000);
+    // En échéance en décembre (>= 14/12) : Maison 5 (16/12), Maison 6 (20/12), Maison 9 (30/12)
+    expect(dash.currentMonthPayments.due.length).toBe(3);
+    expect(dash.currentMonthPayments.dueTotalXof).toBe(30000);
+    // Non effectués en décembre (< 14/12) : Maison 11 (01/12), Maison 4 (07/12)
+    expect(dash.currentMonthPayments.unpaid.length).toBe(2);
+    expect(dash.currentMonthPayments.unpaidTotalXof).toBe(20000);
 
-    // Vérifie aussi Déc-26 au 14/12/2026 : séparation En échéance (>= 14/12) vs Non effectués (< 14/12)
+    // Consommation Déc-26 -> payable en Janvier 2027 : aucun retard au 14/12/2026
     const dashDec = await getDashboardData({ month: "2026-12", year: "2026", todayISO: "2026-12-14" });
+    expect(dashDec.currentMonthPayments.paymentMonth).toBe("2027-01");
     expect(dashDec.currentMonthPayments.paid.length).toBe(0);
-    expect(dashDec.currentMonthPayments.due.length).toBeGreaterThan(0);
-    expect(dashDec.currentMonthPayments.unpaid.length).toBeGreaterThan(0);
-    expect(
-      dashDec.currentMonthPayments.dueTotalXof + dashDec.currentMonthPayments.unpaidTotalXof
-    ).toBe(102500);
+    expect(dashDec.currentMonthPayments.due.length).toBe(11);
+    expect(dashDec.currentMonthPayments.unpaid.length).toBe(0);
+    expect(dashDec.currentMonthPayments.dueTotalXof).toBe(102500);
 
     const db = await readDatabase();
     const gueye = db.subscribers.find((s) => s.full_name === "Maison 1 - Gueye_Family")!;

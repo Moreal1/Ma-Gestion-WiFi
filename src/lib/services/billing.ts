@@ -18,6 +18,7 @@ import {
 import { generateId, readDatabase, writeDatabase } from "@/lib/db/store";
 import {
   addDaysISO,
+  addMonths,
   compareBillingMonths,
   computeDueDate,
   formatMonthShort,
@@ -69,16 +70,40 @@ export function computeInvoiceStatus(
 }
 
 /**
- * Rafraîchit en mémoire les statuts 'unpaid' -> 'overdue' si la date d'échéance est passée.
+ * Rafraîchit en mémoire les dates d'échéance (règle M+1) et les statuts 'unpaid' <-> 'overdue'.
  */
 export function refreshOverdueStatuses(
   invoices: MonthlyInvoice[],
-  todayISO: string = getDakarTodayISO()
+  todayISO: string = getDakarTodayISO(),
+  subscribers?: Subscriber[]
 ): boolean {
   let changed = false;
+  const subMap = subscribers ? new Map(subscribers.map((s) => [s.id, s])) : null;
+
   for (const inv of invoices) {
-    if (inv.status === "unpaid" && inv.balance_xof > 0 && inv.due_date < todayISO) {
-      inv.status = "overdue";
+    if (inv.status === "not_applicable") continue;
+
+    if (subMap) {
+      const sub = subMap.get(inv.subscriber_id);
+      if (sub) {
+        const expectedDue = computeDueDate(inv.billing_month, sub.billing_day);
+        if (inv.due_date !== expectedDue) {
+          inv.due_date = expectedDue;
+          inv.updated_at = new Date().toISOString();
+          changed = true;
+        }
+      }
+    }
+
+    const nextStatus = computeInvoiceStatus(
+      inv.expected_amount_xof,
+      inv.paid_amount_xof,
+      inv.due_date,
+      todayISO,
+      false
+    );
+    if (inv.status !== nextStatus) {
+      inv.status = nextStatus;
       inv.updated_at = new Date().toISOString();
       changed = true;
     }
@@ -887,11 +912,13 @@ export async function getDashboardData(options?: {
 }) {
   const db = await readDatabase();
   const todayISO = options?.todayISO || getDakarTodayISO();
-  const currentMonth = todayISO.slice(0, 7);
-  const selectedMonth = options?.month || currentMonth;
+  const currentCalendarMonth = todayISO.slice(0, 7);
+  // Paiement le mois suivant (M+1) : en décembre 2026, on encaisse la consommation de novembre 2026
+  const defaultConsumptionMonth = addMonths(currentCalendarMonth, -1);
+  const selectedMonth = options?.month || defaultConsumptionMonth;
   const selectedYear = options?.year || todayISO.slice(0, 4);
 
-  if (refreshOverdueStatuses(db.monthly_invoices, todayISO)) {
+  if (refreshOverdueStatuses(db.monthly_invoices, todayISO, db.subscribers)) {
     await writeDatabase(db);
   }
 
@@ -1055,7 +1082,9 @@ export async function getDashboardData(options?: {
   ).sort();
 
   // Suivi détaillé des paiements du mois ciblé (effectués / en échéance / non effectués)
-  const trackingMonth = selectedMonth === "all" ? currentMonth : selectedMonth;
+  // Consommation du mois M payable au mois M+1
+  const trackingMonth = selectedMonth === "all" ? defaultConsumptionMonth : selectedMonth;
+  const trackingPaymentMonth = addMonths(trackingMonth, 1);
   const trackingInvoices = activeInvoicesAll
     .filter((i) => i.billing_month === trackingMonth)
     .map((i) => ({
@@ -1081,6 +1110,7 @@ export async function getDashboardData(options?: {
     availableYears,
     currentMonthPayments: {
       month: trackingMonth,
+      paymentMonth: trackingPaymentMonth,
       paid: monthPaid,
       paidTotalXof: monthPaid.reduce((s, x) => s + x.invoice.paid_amount_xof, 0),
       due: monthDue,
@@ -1125,7 +1155,7 @@ export async function getDashboardData(options?: {
  */
 export async function getUnpaidOverview(todayISO: string = getDakarTodayISO()) {
   const db = await readDatabase();
-  if (refreshOverdueStatuses(db.monthly_invoices, todayISO)) {
+  if (refreshOverdueStatuses(db.monthly_invoices, todayISO, db.subscribers)) {
     await writeDatabase(db);
   }
 
@@ -1140,11 +1170,12 @@ export async function getUnpaidOverview(todayISO: string = getDakarTodayISO()) {
 
       const unpaidInvoices = subInvoices.filter((i) => i.balance_xof > 0);
       const historicalOverdue = unpaidInvoices.filter((i) => i.due_date < todayISO);
+      // En mode paiement M+1, une mensualité est exigible ce mois-ci si son échéance tombe dans le mois courant
       const currentlyDue = unpaidInvoices.filter(
-        (i) => i.due_date >= todayISO && i.billing_month <= currentMonth
+        (i) => i.due_date >= todayISO && i.due_date.slice(0, 7) <= currentMonth
       );
       const futureUnpaid = unpaidInvoices.filter(
-        (i) => i.due_date >= todayISO && i.billing_month > currentMonth
+        (i) => i.due_date >= todayISO && i.due_date.slice(0, 7) > currentMonth
       );
 
       const subPayments = db.payments
