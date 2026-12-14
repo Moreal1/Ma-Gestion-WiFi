@@ -3,6 +3,8 @@ import {
   DatabaseState,
   ExcelImportBatch,
   ExcelReconciliationReport,
+  Expense,
+  ExpenseCategory,
   InvoiceStatus,
   MonthlyInvoice,
   Payment,
@@ -1048,17 +1050,45 @@ export async function getDashboardData(options?: {
   }
   const sortedMonths = Array.from(monthsSet).sort(compareBillingMonths);
 
+  const expenses = db.expenses ?? [];
+  const totalStarlinkAllTime = expenses
+    .filter((e) => e.category === "starlink")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+  const totalHardwareAllTime = expenses
+    .filter((e) => e.category === "materiel")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+  const totalOtherExpensesAllTime = expenses
+    .filter((e) => e.category !== "starlink" && e.category !== "materiel")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+  const totalExpensesAllTime =
+    totalStarlinkAllTime + totalHardwareAllTime + totalOtherExpensesAllTime;
+
+  const periodExpenses = expenses
+    .filter((e) => {
+      if (!e.billing_month) return false;
+      if (selectedMonth === "all") {
+        return selectedYear === "all" ? true : e.billing_month.startsWith(selectedYear);
+      }
+      return e.billing_month === selectedMonth;
+    })
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+
   const revenueSeries = sortedMonths.map((m) => {
     const invs = activeInvoicesAll.filter((i) => i.billing_month === m);
     const attendu = invs.reduce((s, i) => s + i.expected_amount_xof, 0);
     const encaisse = invs.reduce((s, i) => s + i.paid_amount_xof, 0);
     const restant = invs.reduce((s, i) => s + i.balance_xof, 0);
+    const fraisMois = expenses
+      .filter((e) => e.billing_month === m)
+      .reduce((s, e) => s + e.total_amount_xof, 0);
     return {
       month: m,
       label: formatMonthShort(m),
       attendu,
       encaisse,
       restant,
+      frais: fraisMois,
+      benefice: encaisse - fraisMois,
       abonnesActifs: invs.length,
     };
   });
@@ -1125,6 +1155,15 @@ export async function getDashboardData(options?: {
       recoveryRateSelectedMonth: recoveryRate,
       totalCollectedAllTime,
       totalRemainingAllTime,
+      expensesSelectedMonth: periodExpenses,
+      profitSelectedMonth: collectedMonth - periodExpenses,
+      totalStarlinkAllTime,
+      totalHardwareAllTime,
+      totalOtherExpensesAllTime,
+      totalExpensesAllTime,
+      operatingProfitAllTime:
+        totalCollectedAllTime - totalStarlinkAllTime - totalOtherExpensesAllTime,
+      netProfitAllTime: totalCollectedAllTime - totalExpensesAllTime,
     },
     subscriptions: {
       total: nonArchived.length,
@@ -1216,5 +1255,189 @@ export async function getUnpaidOverview(todayISO: string = getDakarTodayISO()) {
     total_currently_due_xof: items.reduce((s, r) => s + r.currently_due_xof, 0),
     total_remaining_all_xof: items.reduce((s, r) => s + r.total_due_xof, 0),
     items,
+  };
+}
+
+/**
+ * Ajoute un nouveau frais (abonnement Starlink, matériel, maintenance ou autre).
+ */
+export async function createExpense(
+  input: {
+    label: string;
+    category: ExpenseCategory;
+    billing_month?: string | null;
+    expense_date: string;
+    quantity: number;
+    unit_price_xof: number;
+    notes?: string;
+  },
+  adminId: string | null
+): Promise<Expense> {
+  const db = await readDatabase();
+  const now = new Date().toISOString();
+  const quantity = Math.max(1, Math.round(input.quantity));
+  const unitPrice = Math.max(0, Math.round(input.unit_price_xof));
+  const total = quantity * unitPrice;
+
+  const expense: Expense = {
+    id: generateId(),
+    label: input.label.trim(),
+    category: input.category,
+    billing_month: input.billing_month || null,
+    expense_date: input.expense_date,
+    quantity,
+    unit_price_xof: unitPrice,
+    total_amount_xof: total,
+    notes: (input.notes ?? "").trim(),
+    created_at: now,
+  };
+
+  db.expenses = [expense, ...(db.expenses ?? [])];
+  db.expenses_seeded = true;
+
+  appendAudit(db, {
+    entity_type: "expense",
+    entity_id: expense.id,
+    action: "create",
+    summary: `Nouveau frais ajouté (${expense.category}) : ${expense.label} — ${total} FCFA.`,
+    before_data: null,
+    after_data: expense as unknown as Record<string, unknown>,
+    actor_id: adminId,
+  });
+
+  await writeDatabase(db);
+  return expense;
+}
+
+/**
+ * Supprime un frais saisi par erreur (avec journalisation d'audit).
+ */
+export async function deleteExpense(
+  expenseId: string,
+  adminId: string | null
+): Promise<boolean> {
+  const db = await readDatabase();
+  const list = db.expenses ?? [];
+  const target = list.find((e) => e.id === expenseId);
+  if (!target) return false;
+
+  db.expenses = list.filter((e) => e.id !== expenseId);
+  appendAudit(db, {
+    entity_type: "expense",
+    entity_id: expenseId,
+    action: "delete",
+    summary: `Frais supprimé : ${target.label} (${target.total_amount_xof} FCFA).`,
+    before_data: target as unknown as Record<string, unknown>,
+    after_data: null,
+    actor_id: adminId,
+  });
+
+  await writeDatabase(db);
+  return true;
+}
+
+/**
+ * Calcule le CA mensuel, les frais Starlink, les investissements matériel et les bénéfices nets.
+ */
+export async function getProfitabilityOverview(yearFilter: string = "all") {
+  const db = await readDatabase();
+  const expenses = db.expenses ?? [];
+  const activeInvoices = db.monthly_invoices.filter(
+    (i) => i.status !== "not_applicable"
+  );
+
+  const monthsSet = new Set<string>();
+  for (const inv of activeInvoices) {
+    if (yearFilter === "all" || inv.billing_month.startsWith(yearFilter)) {
+      monthsSet.add(inv.billing_month);
+    }
+  }
+  for (const exp of expenses) {
+    if (
+      exp.billing_month &&
+      (yearFilter === "all" || exp.billing_month.startsWith(yearFilter))
+    ) {
+      monthsSet.add(exp.billing_month);
+    }
+  }
+
+  const sortedMonths = Array.from(monthsSet).sort(compareBillingMonths);
+
+  const monthlySeries = sortedMonths.map((m) => {
+    const invs = activeInvoices.filter((i) => i.billing_month === m);
+    const caExpectedXof = invs.reduce((s, i) => s + i.expected_amount_xof, 0);
+    const caCollectedXof = invs.reduce((s, i) => s + i.paid_amount_xof, 0);
+
+    const monthExpenses = expenses.filter((e) => e.billing_month === m);
+    const starlinkXof = monthExpenses
+      .filter((e) => e.category === "starlink")
+      .reduce((s, e) => s + e.total_amount_xof, 0);
+    const otherMonthlyExpensesXof = monthExpenses
+      .filter((e) => e.category !== "starlink")
+      .reduce((s, e) => s + e.total_amount_xof, 0);
+    const totalMonthlyExpensesXof = starlinkXof + otherMonthlyExpensesXof;
+    const monthlyProfitXof = caCollectedXof - totalMonthlyExpensesXof;
+    const marginRate =
+      caCollectedXof > 0
+        ? Math.round((monthlyProfitXof / caCollectedXof) * 100)
+        : 0;
+
+    return {
+      month: m,
+      label: formatMonthShort(m),
+      caExpectedXof,
+      caCollectedXof,
+      starlinkXof,
+      otherMonthlyExpensesXof,
+      totalMonthlyExpensesXof,
+      monthlyProfitXof,
+      marginRate,
+    };
+  });
+
+  const totalCaExpectedXof = activeInvoices.reduce(
+    (s, i) => s + i.expected_amount_xof,
+    0
+  );
+  const totalCaCollectedXof = activeInvoices.reduce(
+    (s, i) => s + i.paid_amount_xof,
+    0
+  );
+  const totalStarlinkXof = expenses
+    .filter((e) => e.category === "starlink")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+  const totalHardwareXof = expenses
+    .filter((e) => e.category === "materiel")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+  const totalOtherExpensesXof = expenses
+    .filter((e) => e.category !== "starlink" && e.category !== "materiel")
+    .reduce((s, e) => s + e.total_amount_xof, 0);
+
+  const operatingProfitXof =
+    totalCaCollectedXof - totalStarlinkXof - totalOtherExpensesXof;
+  const totalExpensesAllXof =
+    totalStarlinkXof + totalHardwareXof + totalOtherExpensesXof;
+  const netProfitAfterHardwareXof = totalCaCollectedXof - totalExpensesAllXof;
+  const hardwareRecoveryRate =
+    totalHardwareXof > 0
+      ? Math.round((operatingProfitXof / totalHardwareXof) * 100)
+      : 100;
+
+  return {
+    summary: {
+      totalCaExpectedXof,
+      totalCaCollectedXof,
+      totalStarlinkXof,
+      totalHardwareXof,
+      totalOtherExpensesXof,
+      totalExpensesAllXof,
+      operatingProfitXof,
+      netProfitAfterHardwareXof,
+      hardwareRecoveryRate,
+    },
+    monthlySeries,
+    expenses: [...expenses].sort((a, b) =>
+      b.expense_date.localeCompare(a.expense_date)
+    ),
   };
 }

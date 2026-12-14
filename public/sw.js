@@ -5,6 +5,7 @@ const APP_SHELL = [
   "/paiements",
   "/echeances",
   "/impayes",
+  "/frais",
   "/historique",
   "/rapports",
   "/parametres",

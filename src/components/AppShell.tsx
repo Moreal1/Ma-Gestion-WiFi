@@ -20,6 +20,7 @@ import {
   Menu,
   X,
   UserPlus,
+  Receipt,
 } from "lucide-react";
 import { QuickPaymentModal } from "./QuickPaymentModal";
 import { getOfflineQueue, syncOfflinePayments } from "@/lib/offline/queue";
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { href: "/paiements", label: "Paiements", icon: CreditCard },
   { href: "/echeances", label: "Échéances", icon: CalendarClock },
   { href: "/impayes", label: "Impayés", icon: AlertTriangle },
+  { href: "/frais", label: "Frais & Bénéfices", icon: Receipt },
   { href: "/historique", label: "Historique", icon: History },
   { href: "/rapports", label: "Rapports", icon: FileBarChart2 },
   { href: "/parametres", label: "Paramètres", icon: Settings },

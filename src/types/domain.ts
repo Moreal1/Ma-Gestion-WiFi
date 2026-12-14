@@ -12,6 +12,21 @@ export type PaymentMethod =
   | "other"
   | "unknown";
 
+export type ExpenseCategory = "starlink" | "materiel" | "maintenance" | "autre";
+
+export interface Expense {
+  id: string;
+  label: string;
+  category: ExpenseCategory;
+  billing_month: string | null; // YYYY-MM si charge mensuelle (ex: Starlink), null si investissement ponctuel
+  expense_date: string; // YYYY-MM-DD
+  quantity: number;
+  unit_price_xof: number;
+  total_amount_xof: number;
+  notes: string;
+  created_at: string;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -231,6 +246,8 @@ export interface DatabaseState {
   suspension_history: SuspensionHistory[];
   audit_logs: AuditLog[];
   excel_import_batches: ExcelImportBatch[];
+  expenses?: Expense[];
+  expenses_seeded?: boolean;
 }
 
 export interface OfflineQueuedPayment {

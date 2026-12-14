@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {
   DatabaseState,
   ExcelImportBatch,
+  Expense,
   InvoiceStatus,
   Subscriber,
 } from "@/types/domain";
@@ -19,6 +20,167 @@ function computeInitialStatus(
   if (expectedAmountXof === 0 || paidAmountXof >= expectedAmountXof) return "paid";
   if (paidAmountXof > 0) return "partial";
   return dueDate < todayISO ? "overdue" : "unpaid";
+}
+
+/**
+ * Construit les frais initiaux réels :
+ * - Abonnement Starlink : 60 000 FCFA en janvier 2026, puis 30 000 FCFA/mois depuis février 2026
+ * - Investissements matériel & équipements : total 588 000 FCFA
+ */
+export function buildInitialExpenses(): Expense[] {
+  const now = new Date().toISOString();
+  const list: Expense[] = [];
+
+  // 1. Abonnements mensuels Starlink (Janvier 2026 = 60 000, Fév à Déc 2026 = 30 000/mois)
+  const starlinkMonths: Array<{ month: string; amount: number; label: string }> = [
+    { month: "2026-01", amount: 60000, label: "Abonnement Starlink — Janvier 2026" },
+    { month: "2026-02", amount: 30000, label: "Abonnement Starlink — Février 2026" },
+    { month: "2026-03", amount: 30000, label: "Abonnement Starlink — Mars 2026" },
+    { month: "2026-04", amount: 30000, label: "Abonnement Starlink — Avril 2026" },
+    { month: "2026-05", amount: 30000, label: "Abonnement Starlink — Mai 2026" },
+    { month: "2026-06", amount: 30000, label: "Abonnement Starlink — Juin 2026" },
+    { month: "2026-07", amount: 30000, label: "Abonnement Starlink — Juillet 2026" },
+    { month: "2026-08", amount: 30000, label: "Abonnement Starlink — Août 2026" },
+    { month: "2026-09", amount: 30000, label: "Abonnement Starlink — Septembre 2026" },
+    { month: "2026-10", amount: 30000, label: "Abonnement Starlink — Octobre 2026" },
+    { month: "2026-11", amount: 30000, label: "Abonnement Starlink — Novembre 2026" },
+    { month: "2026-12", amount: 30000, label: "Abonnement Starlink — Décembre 2026" },
+  ];
+
+  for (const s of starlinkMonths) {
+    list.push({
+      id: `exp-starlink-${s.month}`,
+      label: s.label,
+      category: "starlink",
+      billing_month: s.month,
+      expense_date: `${s.month}-01`,
+      quantity: 1,
+      unit_price_xof: s.amount,
+      total_amount_xof: s.amount,
+      notes:
+        s.month === "2026-01"
+          ? "Tarif mensuel Starlink janvier 2026 (60 000 FCFA)"
+          : "Tarif mensuel Starlink (30 000 FCFA/mois depuis février 2026)",
+      created_at: now,
+    });
+  }
+
+  // 2. Investissements matériel et équipements réseau (total : 588 000 FCFA)
+  const hardware: Array<{
+    id: string;
+    label: string;
+    quantity: number;
+    unitPrice: number;
+    total: number;
+    notes: string;
+  }> = [
+    {
+      id: "exp-hw-kit-starlink",
+      label: "Kit Starlink",
+      quantity: 1,
+      unitPrice: 305000,
+      total: 305000,
+      notes: "Équipement principal Starlink",
+    },
+    {
+      id: "exp-hw-routeurs",
+      label: "Routeurs WiFi (12 unités)",
+      quantity: 12,
+      unitPrice: 10000,
+      total: 120000,
+      notes: "12 routeurs à 10 000 FCFA / unité",
+    },
+    {
+      id: "exp-hw-rouleaux-cable",
+      label: "Rouleaux de câble réseau (2 rouleaux)",
+      quantity: 2,
+      unitPrice: 33000,
+      total: 66000,
+      notes: "2 rouleaux de câble — 66 000 FCFA au total",
+    },
+    {
+      id: "exp-hw-switch-8p",
+      label: "Switchs 8 ports manageables (2 unités)",
+      quantity: 2,
+      unitPrice: 17500,
+      total: 35000,
+      notes: "2 switchs 8 ports manageables — 35 000 FCFA les deux",
+    },
+    {
+      id: "exp-hw-splitter-poe",
+      label: "Splitters PoE (4 unités)",
+      quantity: 4,
+      unitPrice: 7000,
+      total: 28000,
+      notes: "4 splitters PoE à 7 000 FCFA / unité",
+    },
+    {
+      id: "exp-hw-switch-4p",
+      label: "Switchs 4 ports (3 unités)",
+      quantity: 3,
+      unitPrice: 5000,
+      total: 15000,
+      notes: "3 switchs 4 ports à 5 000 FCFA / unité",
+    },
+    {
+      id: "exp-hw-connecteurs",
+      label: "Boîtes de connecteurs RJ45 (2 boîtes)",
+      quantity: 2,
+      unitPrice: 3000,
+      total: 6000,
+      notes: "2 boîtes de connecteurs à 3 000 FCFA / unité",
+    },
+    {
+      id: "exp-hw-cable-50m",
+      label: "Câble réseau 50m",
+      quantity: 1,
+      unitPrice: 6000,
+      total: 6000,
+      notes: "Câble 50m — 6 000 FCFA",
+    },
+    {
+      id: "exp-hw-coupleurs",
+      label: "Coupleurs RJ45 (4 unités)",
+      quantity: 4,
+      unitPrice: 1000,
+      total: 4000,
+      notes: "4 coupleurs à 1 000 FCFA / unité",
+    },
+    {
+      id: "exp-hw-pince",
+      label: "Pince à sertir",
+      quantity: 1,
+      unitPrice: 3000,
+      total: 3000,
+      notes: "Outillage réseau",
+    },
+  ];
+
+  for (const hw of hardware) {
+    list.push({
+      id: hw.id,
+      label: hw.label,
+      category: "materiel",
+      billing_month: null,
+      expense_date: "2025-09-01",
+      quantity: hw.quantity,
+      unit_price_xof: hw.unitPrice,
+      total_amount_xof: hw.total,
+      notes: hw.notes,
+      created_at: now,
+    });
+  }
+
+  return list;
+}
+
+export function ensureExpensesSeeded(state: DatabaseState): boolean {
+  if (state.expenses_seeded && Array.isArray(state.expenses)) {
+    return false;
+  }
+  state.expenses = buildInitialExpenses();
+  state.expenses_seeded = true;
+  return true;
 }
 
 /**
@@ -175,5 +337,6 @@ export function populateInitialSeedData(
     created_at: now,
   });
 
+  ensureExpensesSeeded(baseState);
   return baseState;
 }

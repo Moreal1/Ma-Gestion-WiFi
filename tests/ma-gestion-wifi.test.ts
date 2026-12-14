@@ -7,9 +7,12 @@ import { computeDueDate } from "@/lib/dates";
 import { buildOfficialReconciliationReport } from "@/lib/excel/parser";
 import {
   changeSubscriberStatus,
+  createExpense,
   createSubscriber,
+  deleteExpense,
   generateMonthlyInvoices,
   getDashboardData,
+  getProfitabilityOverview,
   getUnpaidOverview,
   recordPayment,
   updateSubscriptionPlanPrice,
@@ -404,5 +407,48 @@ describe("Ma Gestion WiFi — Suite de tests obligatoires", () => {
     expect(db.subscribers).toHaveLength(15);
     expect(db.monthly_invoices).toHaveLength(15 * 16);
     expect(db.excel_import_batches).toHaveLength(1);
+  });
+
+  it("15. Frais Starlink, matériel (588 000 FCFA), CA mensuel, bénéfices et ajout de frais personnalisés", async () => {
+    delete process.env.MGWIFI_SKIP_AUTO_SEED;
+    const prof = await getProfitabilityOverview("all");
+
+    expect(prof.summary.totalCaCollectedXof).toBe(1006500);
+    expect(prof.summary.totalStarlinkXof).toBe(390000); // 60 000 Janv + 11 * 30 000 Fév-Déc
+    expect(prof.summary.totalHardwareXof).toBe(588000); // Kit 305k + 12 routeurs 120k + câbles 66k + ...
+    expect(prof.summary.operatingProfitXof).toBe(616500);
+    expect(prof.summary.netProfitAfterHardwareXof).toBe(28500);
+
+    const jan26 = prof.monthlySeries.find((m) => m.month === "2026-01")!;
+    expect(jan26.caCollectedXof).toBe(52000);
+    expect(jan26.starlinkXof).toBe(60000);
+    expect(jan26.monthlyProfitXof).toBe(-8000);
+
+    const oct26 = prof.monthlySeries.find((m) => m.month === "2026-10")!;
+    expect(oct26.caCollectedXof).toBe(102500);
+    expect(oct26.starlinkXof).toBe(30000);
+    expect(oct26.monthlyProfitXof).toBe(72500);
+
+    // Ajout d'un frais personnalisé
+    const created = await createExpense(
+      {
+        label: "Maintenance câble terrasse",
+        category: "maintenance",
+        billing_month: "2026-11",
+        expense_date: "2026-11-12",
+        quantity: 2,
+        unit_price_xof: 2500,
+        notes: "Intervention rapide",
+      },
+      "admin-singleton-1"
+    );
+    expect(created.total_amount_xof).toBe(5000);
+
+    const profAfter = await getProfitabilityOverview("all");
+    expect(profAfter.summary.netProfitAfterHardwareXof).toBe(23500);
+
+    // Suppression du frais
+    const deleted = await deleteExpense(created.id, "admin-singleton-1");
+    expect(deleted).toBe(true);
   });
 });

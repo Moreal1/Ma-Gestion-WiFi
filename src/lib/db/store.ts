@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { get as blobGet, put as blobPut } from "@vercel/blob";
 import { DatabaseState, SubscriptionPlan } from "@/types/domain";
 import { getSupabaseAdminClient, isSupabaseAdminConfigured } from "./supabase";
-import { populateInitialSeedData } from "./seed";
+import { ensureExpensesSeeded, populateInitialSeedData } from "./seed";
 
 const DEFAULT_DB_DIR =
   process.env.VERCEL === "1"
@@ -77,12 +77,15 @@ export function createInitialDatabaseState(): DatabaseState {
     suspension_history: [],
     audit_logs: [],
     excel_import_batches: [],
+    expenses: [],
+    expenses_seeded: false,
   };
 
   // Pré-remplissage automatique (sauf si explicitement désactivé par les tests unitaires)
   if (process.env.MGWIFI_SKIP_AUTO_SEED !== "1") {
     return populateInitialSeedData(base);
   }
+  ensureExpensesSeeded(base);
   return base;
 }
 
@@ -108,7 +111,11 @@ async function readBlobDatabase(): Promise<DatabaseState> {
     if (result && result.statusCode === 200 && result.stream) {
       const text = await new Response(result.stream).text();
       if (text.trim()) {
-        return JSON.parse(text) as DatabaseState;
+        const parsed = JSON.parse(text) as DatabaseState;
+        if (ensureExpensesSeeded(parsed)) {
+          await writeBlobDatabase(parsed);
+        }
+        return parsed;
       }
     }
   } catch {
@@ -179,7 +186,11 @@ export async function readDatabase(): Promise<DatabaseState> {
   // 3. Stockage local persistant (développement & tests)
   const filePath = ensureLocalDbExists();
   const raw = fs.readFileSync(filePath, "utf-8");
-  return JSON.parse(raw) as DatabaseState;
+  const parsed = JSON.parse(raw) as DatabaseState;
+  if (ensureExpensesSeeded(parsed)) {
+    fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
+  }
+  return parsed;
 }
 
 export async function writeDatabase(state: DatabaseState): Promise<void> {

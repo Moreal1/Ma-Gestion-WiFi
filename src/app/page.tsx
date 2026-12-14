@@ -96,6 +96,14 @@ interface DashboardResponse {
     recoveryRateSelectedMonth: number;
     totalCollectedAllTime: number;
     totalRemainingAllTime: number;
+    expensesSelectedMonth: number;
+    profitSelectedMonth: number;
+    totalStarlinkAllTime: number;
+    totalHardwareAllTime: number;
+    totalOtherExpensesAllTime: number;
+    totalExpensesAllTime: number;
+    operatingProfitAllTime: number;
+    netProfitAllTime: number;
   };
   subscriptions: {
     total: number;
@@ -143,6 +151,8 @@ interface DashboardResponse {
       attendu: number;
       encaisse: number;
       restant: number;
+      frais: number;
+      benefice: number;
       abonnesActifs: number;
     }>;
     planDistribution: Array<{
@@ -266,43 +276,43 @@ export default function DashboardPage() {
         ) : (
           data && (
             <>
-              {/* FINANCES */}
-              <section>
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-                  Finances
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {/* FINANCES & RENTABILITÉ */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Finances, CA &amp; Bénéfices
+                  </h2>
+                  <Link href="/frais" className="text-xs text-brand-700 font-medium hover:underline">
+                    Détail frais, matériel &amp; rentabilité →
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <KpiCard
-                    label="Recettes de la période"
+                    label="CA encaissé (période)"
                     value={formatXof(data.finances.revenueSelectedMonth)}
-                    sub={`Taux : ${data.finances.recoveryRateSelectedMonth}%`}
+                    sub={`Attendu : ${formatXof(data.finances.expectedSelectedMonth)} (${data.finances.recoveryRateSelectedMonth}%)`}
                     icon={<Wallet className="w-5 h-5 text-emerald-600" />}
                     accent="emerald"
                   />
                   <KpiCard
-                    label="Montants attendus"
-                    value={formatXof(data.finances.expectedSelectedMonth)}
-                    sub={month === "all" ? "Sur la période filtrée" : formatMonthFull(month)}
-                    icon={<TrendingUp className="w-5 h-5 text-brand-700" />}
-                  />
-                  <KpiCard
-                    label="Reste à récupérer (période)"
-                    value={formatXof(data.finances.remainingSelectedMonth)}
-                    sub="Solde non encaissé"
-                    icon={<AlertCircle className="w-5 h-5 text-rose-600" />}
-                    accent={data.finances.remainingSelectedMonth > 0 ? "rose" : "emerald"}
-                  />
-                  <KpiCard
-                    label="Total encaissé (cumul)"
-                    value={formatXof(data.finances.totalCollectedAllTime)}
-                    sub="Toutes périodes"
-                    icon={<Wallet className="w-5 h-5 text-blue-600" />}
-                  />
-                  <KpiCard
-                    label="Total impayés (cumul)"
-                    value={formatXof(data.finances.totalRemainingAllTime)}
-                    sub="Reste global à percevoir"
+                    label="Frais Starlink / mois (période)"
+                    value={formatXof(data.finances.expensesSelectedMonth)}
+                    sub={`Reste à encaisser : ${formatXof(data.finances.remainingSelectedMonth)}`}
                     icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
+                  />
+                  <KpiCard
+                    label="Bénéfice net (période)"
+                    value={formatXof(data.finances.profitSelectedMonth)}
+                    sub="CA encaissé − frais mensuels"
+                    icon={<TrendingUp className="w-5 h-5 text-brand-700" />}
+                    accent={data.finances.profitSelectedMonth >= 0 ? "emerald" : "rose"}
+                  />
+                  <KpiCard
+                    label="Résultat net global (après matériel)"
+                    value={formatXof(data.finances.netProfitAllTime)}
+                    sub={`CA cumulé ${formatXof(data.finances.totalCollectedAllTime)} − Frais ${formatXof(data.finances.totalExpensesAllTime)}`}
+                    icon={<TrendingUp className="w-5 h-5 text-blue-600" />}
+                    accent={data.finances.netProfitAllTime >= 0 ? "emerald" : "rose"}
                   />
                 </div>
               </section>
@@ -678,7 +688,7 @@ export default function DashboardPage() {
 
                 <div className="bg-white rounded-2xl border border-slate-200 p-5">
                   <h3 className="font-semibold text-sm text-slate-900 mb-4">
-                    Évolution des recettes encaissées (FCFA)
+                    CA encaissé, Frais Starlink &amp; Bénéfice par mois (FCFA)
                   </h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
@@ -687,13 +697,30 @@ export default function DashboardPage() {
                         <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(val: number) => formatXof(val)} />
+                        <Legend />
                         <Area
                           type="monotone"
                           dataKey="encaisse"
-                          name="Encaissé"
+                          name="CA encaissé"
+                          stroke="#1f4e78"
+                          fill="#dbeafe"
+                          strokeWidth={2}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="frais"
+                          name="Frais mensuels"
+                          stroke="#d97706"
+                          fill="#fef3c7"
+                          strokeWidth={2}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="benefice"
+                          name="Bénéfice mensuel"
                           stroke="#059669"
                           fill="#d1fae5"
-                          strokeWidth={2}
+                          strokeWidth={2.5}
                         />
                       </AreaChart>
                     </ResponsiveContainer>
