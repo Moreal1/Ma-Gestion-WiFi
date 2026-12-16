@@ -434,8 +434,9 @@ export default function ParametresPage() {
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={0}
-                      step={500}
+                      step={1}
                       value={planPrices[p.id] ?? p.monthly_price_xof}
                       onChange={(e) =>
                         setPlanPrices({ ...planPrices, [p.id]: Number(e.target.value) })

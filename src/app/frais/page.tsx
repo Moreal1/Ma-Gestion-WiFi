@@ -530,8 +530,9 @@ export default function FraisBeneficesPage() {
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
-                    step={500}
+                    step={1}
                     required
                     value={unitPrice}
                     onChange={(e) => setUnitPrice(Number(e.target.value))}
@@ -639,8 +640,9 @@ export default function FraisBeneficesPage() {
                   </label>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
-                    step={500}
+                    step={1}
                     required
                     value={revPrice}
                     onChange={(e) => setRevPrice(Number(e.target.value))}

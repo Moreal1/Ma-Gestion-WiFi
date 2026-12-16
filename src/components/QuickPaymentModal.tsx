@@ -415,9 +415,10 @@ export function QuickPaymentModal({
                             <div className="flex items-center gap-2">
                               <input
                                 type="number"
+                                inputMode="numeric"
                                 min={1}
                                 max={inv.balance_xof}
-                                step={100}
+                                step={1}
                                 value={selectedAllocations[inv.id]}
                                 onChange={(e) =>
                                   updateAllocationAmount(inv, Number(e.target.value))
